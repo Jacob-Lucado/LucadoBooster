@@ -2,4 +2,22 @@
 
 A set-it-and-forget-it game booster for Windows. Start a game and it's boosted. Close it and your PC goes back to normal.
 
+**Download:** [steamvaluechecker.com/booster](https://steamvaluechecker.com/booster) · Windows 10 and 11, 64-bit · one file, nothing to install, and it updates itself.
+
+## What it does
+
+- **Boosts games by itself.** Autopilot finds your Steam, Epic, GOG, Xbox, Riot and Ubisoft games and boosts them the second they open: the top power plan, high priority, your fast cores, the high performance GPU and a tighter timer.
+- **Puts it all back.** When the game closes everything goes back the way it was, even after a crash. Every change is written down in the Journal so it can be undone.
+- **Tames background apps.** Eases browsers, cloud sync and updaters while you play and keeps the window you're using snappy. OBS, Discord and Streamify are left alone.
+- **40+ Windows tweaks** in one-click bundles (Game Mode, mouse acceleration, power throttling, Game Bar captures and more). Each says what it does and undoes cleanly.
+- **Per-game profiles:** priority, cores, fullscreen optimizations, notifications, GPU and more, set separately for each game.
+- **Session reports:** a CPU, GPU and RAM timeline for every session, with the peaks and what was running.
+- **Benchmarks:** CPU, memory and disk, then again with the boost on, to see the difference on your own PC.
+- **Network:** ping, jitter and packet loss to game services, the fastest DNS where you live, and a download and upload speed test.
+- **Drivers:** checks for graphics, audio, network and controller driver updates and installs the ones you pick, with a restore point first.
+- **Cleanup and storage:** temp files and shader caches to the Recycle Bin, duplicates and big old files, and what starts with Windows.
+- **Lives in the tray**, starts with Windows and updates itself.
+
+Run it as administrator for the tweaks and driver installs. Everything else works without it.
+
 Made by Jacob Lucado.
