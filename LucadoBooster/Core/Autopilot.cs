@@ -1,0 +1,137 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading;
+
+namespace LucadoBooster.Core
+{
+    /// <summary>
+    /// Runs on its own: every two seconds it looks for a game from the library, boosts it the moment it starts, keeps notes
+    /// on how the session went, and puts everything back when the game closes. It also rescans the library every hour and
+    /// cleans up once a week if that's turned on. The streamer never has to open the window.
+    /// </summary>
+    public static class Autopilot
+    {
+        public static event Action Changed;
+        public static List<Game> Library { get; private set; } = new();
+        public static Game Current { get; private set; }
+        public static Process CurrentProcess { get; private set; }
+        public static DateTime CurrentSince { get; private set; }
+        public static List<string> CurrentApplied => _booster?.Applied ?? new List<string>();
+
+        private static Timer _timer;
+        private static Booster _booster;
+        private static DateTime _lastScan = DateTime.MinValue;
+        private static TimeSpan _lastCpu;
+        private static DateTime _lastSample;
+        private static double _cpuSum, _peakRam;
+        private static int _samples;
+        private static readonly object Gate = new();
+
+        public static void Start()
+        {
+            // A crash mid-game can leave a power plan or GPU choice behind. Put it back first.
+            if (Store.State.Journal.Any(c => !c.Reverted)) Booster.UndoAll();
+            Rescan();
+            _timer = new Timer(_ => Tick(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2));
+        }
+
+        public static void Stop()
+        {
+            _timer?.Dispose();
+            lock (Gate) End();
+        }
+
+        public static void Rescan()
+        {
+            Library = Games.Scan();
+            _lastScan = DateTime.Now;
+            Changed?.Invoke();
+        }
+
+        private static void Tick()
+        {
+            lock (Gate)
+            {
+                try
+                {
+                    if (DateTime.Now - _lastScan > TimeSpan.FromHours(1)) Rescan();
+                    if (Store.State.AutoCleanWeekly && DateTime.Now - Store.State.LastAutoClean > TimeSpan.FromDays(7) && Current == null)
+                    {
+                        Cleaner.Clean(Cleaner.Find().Where(x => x.Safe).ToList());
+                        Store.State.LastAutoClean = DateTime.Now; Store.Save();
+                    }
+
+                    if (Current != null)
+                    {
+                        if (CurrentProcess == null || CurrentProcess.HasExited) { End(); Changed?.Invoke(); return; }
+                        Sample();
+                        return;
+                    }
+                    if (!Store.State.AutoBoost || Library.Count == 0) return;
+
+                    foreach (var p in Process.GetProcesses())
+                    {
+                        bool keep = false;
+                        try
+                        {
+                            if (p.Id <= 4 || Booster.Protected.Contains(p.ProcessName)) continue;
+                            string exe = Booster.Exe(p);
+                            var g = Games.Owner(Library, exe);
+                            if (g == null || Store.State.Skipped.Contains(g.Folder)) continue;
+                            // Wait for a real window, so launchers and shader compilers that start first don't get the boost.
+                            if (p.MainWindowHandle == IntPtr.Zero) continue;
+                            Begin(p, g); keep = true;
+                            Changed?.Invoke();
+                            return;
+                        }
+                        catch { }
+                        finally { if (!keep) p.Dispose(); }
+                    }
+                }
+                catch { }
+            }
+        }
+
+        private static void Begin(Process p, Game g)
+        {
+            Current = g; CurrentProcess = p; CurrentSince = DateTime.Now;
+            _cpuSum = 0; _peakRam = 0; _samples = 0;
+            try { _lastCpu = p.TotalProcessorTime; } catch { _lastCpu = TimeSpan.Zero; }
+            _lastSample = DateTime.Now;
+            _booster = new Booster();
+            _booster.Apply(p, g);
+        }
+
+        private static void Sample()
+        {
+            try
+            {
+                CurrentProcess.Refresh();
+                var cpu = CurrentProcess.TotalProcessorTime;
+                double wall = (DateTime.Now - _lastSample).TotalMilliseconds;
+                if (wall > 0) { _cpuSum += (cpu - _lastCpu).TotalMilliseconds / wall / Environment.ProcessorCount * 100; _samples++; }
+                _lastCpu = cpu; _lastSample = DateTime.Now;
+                _peakRam = Math.Max(_peakRam, CurrentProcess.WorkingSet64 / 1048576.0);
+            }
+            catch { }
+        }
+
+        private static void End()
+        {
+            if (Current == null) return;
+            var report = new SessionReport
+            {
+                Game = Current.Name, Started = CurrentSince, Ended = DateTime.Now,
+                AvgCpu = _samples > 0 ? Math.Round(_cpuSum / _samples, 1) : 0, PeakRamMb = Math.Round(_peakRam),
+                Calmed = _booster?.CalmedCount ?? 0, Applied = new List<string>(_booster?.Applied ?? new List<string>())
+            };
+            _booster?.Revert();
+            if (report.Ended - report.Started > TimeSpan.FromSeconds(30)) Store.State.Sessions.Add(report);
+            Store.Save();
+            CurrentProcess?.Dispose();
+            Current = null; CurrentProcess = null; _booster = null;
+        }
+    }
+}
