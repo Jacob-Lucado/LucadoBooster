@@ -320,6 +320,44 @@ namespace LucadoBooster
             Add(Card(Stack(KV("Connection", Net.Adapter(), Net.OnWifi() ? "Warn" : "Text"), KV("DNS in use", string.Join(", ", Net.Current())),
                 Net.OnWifi() ? Sub("You're on Wi-Fi. A cable usually halves jitter and removes the random lag spikes Wi-Fi gets from neighbors and microwaves.") : null,
                 Row(go, Btn("Flush DNS", () => { Net.FlushDns(); Toast("DNS cache flushed."); })), status)));
+            // ---- speed test ----
+            var sp = Store.State.SpeedRuns.LastOrDefault();
+            var spStatus = Sub(sp == null ? "Download, upload and latency to the nearest Cloudflare server. Takes about 20 seconds and uses around 300 MB on a fast line." : $"Last test {sp.At:MMM d, h:mm tt} · {sp.Server}");
+            var spBar = Bar(0); spBar.Visibility = Visibility.Collapsed;
+            Button spGo = null;
+            spGo = Btn("Run speed test", async () =>
+            {
+                spGo.IsEnabled = false; spBar.Visibility = Visibility.Visible;
+                try
+                {
+                    var r = await SpeedTest.Run((msg, frac) => Dispatcher.BeginInvoke(() => { spStatus.Text = msg; if (((Grid)spBar.Child).Children[1] is Border f) { f.Tag = frac; f.Width = Math.Max(8, ((Grid)spBar.Child).ActualWidth * frac); } }));
+                    Store.State.SpeedRuns.Add(r); Store.Save(); Render();
+                }
+                catch (Exception e) { spStatus.Text = e.Message; spGo.IsEnabled = true; spBar.Visibility = Visibility.Collapsed; }
+            }, true);
+            var speed = Stack(H2("Internet speed"), spStatus, spBar);
+            if (sp != null)
+            {
+                speed.Children.Add(Cols(5, Stat($"{sp.DownMbps:0}", "Download", "Mbps", "Good"), Stat($"{sp.UpMbps:0}", "Upload", "Mbps", "Purple"), Stat($"{sp.IdleMs:0}", "Ping", "ms idle"),
+                    Stat($"{sp.LoadedMs:0}", "Ping under load", "ms while downloading", sp.LoadedMs - sp.IdleMs > 40 ? "Warn" : "Accent"), Stat(sp.Grade, "Bufferbloat", $"±{sp.JitterMs:0} ms jitter", sp.Grade is "A" or "B" ? "Good" : sp.Grade == "C" ? "Warn" : "Bad")));
+                speed.Children.Add(Sub(SpeedTest.Verdict(sp)));
+                if (Store.State.SpeedRuns.Count > 1)
+                {
+                    var hist = Stack(Label("History")); double max = Store.State.SpeedRuns.Max(x => x.DownMbps);
+                    foreach (var r in Enumerable.Reverse(Store.State.SpeedRuns).Take(8))
+                    {
+                        var d = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
+                        var v = Mono($"↓{r.DownMbps:0}  ↑{r.UpMbps:0}  {r.IdleMs:0}/{r.LoadedMs:0} ms", 11.5, "Accent"); v.Width = 230; DockPanel.SetDock(v, Dock.Right); d.Children.Add(v);
+                        var l = Mono($"{r.At:MMM d HH:mm}", 11, "Muted"); l.Width = 110; DockPanel.SetDock(l, Dock.Left); d.Children.Add(l);
+                        d.Children.Add(Bar(r.DownMbps / Math.Max(1, max)));
+                        hist.Children.Add(d);
+                    }
+                    speed.Children.Add(hist);
+                }
+            }
+            speed.Children.Add(Row(spGo));
+            Add(Card(speed));
+
             var show = _netLast ?? Store.State.NetRuns.LastOrDefault()?.Results;
             if (show != null)
             {

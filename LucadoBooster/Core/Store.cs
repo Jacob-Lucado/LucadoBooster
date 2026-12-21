@@ -33,6 +33,7 @@ namespace LucadoBooster.Core
         public List<ProcessRule> Rules { get; set; } = new();
         public List<BenchRun> Benchmarks { get; set; } = new();
         public List<NetRun> NetRuns { get; set; } = new();
+        public List<SpeedResult> SpeedRuns { get; set; } = new();
         /// <summary>Startup entries Lucado Booster switched off, with everything needed to switch them back on.</summary>
         public List<StartupEntry> StartupOff { get; set; } = new();
         public DateTime LastAutoClean { get; set; } = DateTime.MinValue;
@@ -171,6 +172,7 @@ namespace LucadoBooster.Core
                     if (State.Journal.Count > 400) State.Journal.RemoveRange(0, State.Journal.Count - 400);
                     if (State.Benchmarks.Count > 40) State.Benchmarks.RemoveRange(0, State.Benchmarks.Count - 40);
                     if (State.NetRuns.Count > 40) State.NetRuns.RemoveRange(0, State.NetRuns.Count - 40);
+                    if (State.SpeedRuns.Count > 40) State.SpeedRuns.RemoveRange(0, State.SpeedRuns.Count - 40);
                     string tmp = FilePath + ".tmp";
                     File.WriteAllText(tmp, JsonSerializer.Serialize(State, new JsonSerializerOptions { WriteIndented = true }));
                     File.Move(tmp, FilePath, true);
