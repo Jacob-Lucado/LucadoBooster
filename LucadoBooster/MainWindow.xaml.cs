@@ -151,10 +151,12 @@ namespace LucadoBooster
                 c.Children.Add(cb);
             }
             long total = _junk.Sum(x => x.Bytes);
-            c.Children.Add(Row(Btn($"Clean selected", (_, _) =>
+            c.Children.Add(Row(Btn($"Clean selected", async (s, _) =>
             {
-                long freed = Cleaner.Clean(picks.Where(p => p.cb.IsChecked == true).Select(p => p.j));
-                Toast($"Moved {Cleaner.Pretty(freed)} to the Recycle Bin."); _junk = null; Render();
+                if (s is Button b) { b.IsEnabled = false; b.Content = "Cleaning…"; }
+                var chosen = picks.Where(p => p.cb.IsChecked == true).Select(p => p.j).ToList();
+                long freed = await System.Threading.Tasks.Task.Run(() => Cleaner.Clean(chosen));
+                Toast($"Moved {Cleaner.Pretty(freed)} to the Recycle Bin. Anything Windows was still using was left alone."); _junk = null; Render();
             }, true)));
             c.Children.Insert(0, Sub($"Found {Cleaner.Pretty(total)}."));
         }

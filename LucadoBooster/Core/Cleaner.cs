@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Microsoft.VisualBasic.FileIO;
+using System.Runtime.InteropServices;
 
 namespace LucadoBooster.Core
 {
@@ -47,18 +47,41 @@ namespace LucadoBooster.Core
             foreach (var j in picks)
             {
                 if (string.IsNullOrEmpty(j.Path) || !Directory.Exists(j.Path)) continue;
-                foreach (string f in SafeFiles(j.Path))
+                foreach (string f in SafeFiles(j.Path).ToList())
                 {
                     try
                     {
+                        if (InUse(f)) continue; // Windows or a driver still has it open; leave it for next time
                         long len = new FileInfo(f).Length;
-                        FileSystem.DeleteFile(f, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin, UICancelOption.DoNothing);
-                        freed += len;
+                        if (Recycle(f)) freed += len;
                     }
-                    catch { /* in use: skip it */ }
+                    catch { /* skip it */ }
                 }
             }
             return freed;
+        }
+
+        private static bool InUse(string path)
+        {
+            try { using var fs = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return false; }
+            catch { return true; }
+        }
+
+        // Windows' own Recycle Bin move, told to stay quiet: no progress bar, no "file in use" boxes, no questions.
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct ShFileOp
+        {
+            public IntPtr hwnd; public uint wFunc; public string pFrom; public string pTo; public ushort fFlags;
+            public bool fAnyOperationsAborted; public IntPtr hNameMappings; public string lpszProgressTitle;
+        }
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern int SHFileOperation(ref ShFileOp op);
+        private const uint FoDelete = 3;
+        private const ushort FofSilent = 0x4, FofNoConfirmation = 0x10, FofAllowUndo = 0x40, FofNoErrorUi = 0x400, FofNoConfirmMkdir = 0x200;
+
+        private static bool Recycle(string path)
+        {
+            var op = new ShFileOp { wFunc = FoDelete, pFrom = path + "\0\0", fFlags = FofSilent | FofNoConfirmation | FofAllowUndo | FofNoErrorUi | FofNoConfirmMkdir };
+            return SHFileOperation(ref op) == 0 && !op.fAnyOperationsAborted;
         }
 
         private static string SteamDownloading()

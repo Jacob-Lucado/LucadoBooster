@@ -33,6 +33,8 @@ namespace LucadoBooster.Core
         {
             // A crash mid-game can leave a power plan or GPU choice behind. Put it back first.
             if (Store.State.Journal.Any(c => !c.Reverted)) Booster.UndoAll();
+            // the weekly clean-up counts from the first time the app runs, not from the moment it opens
+            if (Store.State.LastAutoClean == DateTime.MinValue) { Store.State.LastAutoClean = DateTime.Now; Store.Save(); }
             Rescan();
             _timer = new Timer(_ => Tick(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2));
         }
