@@ -133,6 +133,96 @@ namespace LucadoBooster
 
         private bool Confirm(string q) => MessageBox.Show(this, q, "Lucado Booster", MessageBoxButton.YesNo) == MessageBoxResult.Yes;
 
+        // =============== Drivers ===============
+        private bool _drvBusy;
+        private string _drvStatus = "";
+        private List<InstalledDriver> _drvInstalled;
+        private readonly HashSet<string> _drvPicked = new();
+
+        private void DriversPage()
+        {
+            Head("Drivers", "Driver updates from Windows Update, where NVIDIA, AMD, Intel, Realtek and device makers publish their signed drivers. Gaming drivers (graphics, audio, network, controllers and chipset) are listed first.");
+
+            // graphics card
+            var gpu = (_drvInstalled ??= Drivers.Installed()).FirstOrDefault(d => d.Class == "DISPLAY" && !d.Device.Contains("Basic"));
+            var (appName, appPath) = Drivers.VendorApp();
+            var g = new DockPanel();
+            var gAct = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            if (appPath != null) gAct.Children.Add(Btn($"Open {appName}", () => Open(appPath)));
+            else if (Hw.GpuVendor is "NVIDIA" or "AMD" or "Intel") gAct.Children.Add(Btn(Hw.GpuVendor == "NVIDIA" ? "Get the NVIDIA App" : Hw.GpuVendor == "AMD" ? "Get AMD Software" : "Get Intel's driver assistant", () => Open(Drivers.VendorDownloadPage())));
+            DockPanel.SetDock(gAct, Dock.Right); g.Children.Add(gAct);
+            string ver = gpu == null ? "?" : Hw.GpuVendor == "NVIDIA" ? $"{Drivers.NvidiaVersion(gpu.Version)} ({gpu.Version})" : gpu.Version;
+            int age = gpu?.AgeDays ?? -1;
+            g.Children.Add(Stack(Label("Graphics driver"), T(Hw.Gpu, 16, "Text", FontWeights.Bold), Mono($"Version {ver}" + (gpu != null && gpu.Date != DateTime.MinValue ? $" · {gpu.Date:MMM d, yyyy}" : ""), 12, age > 120 ? "Warn" : "Muted"),
+                Sub(age < 0 ? "" : age > 120 ? $"This driver is about {age / 30} months old. New ones usually bring fixes and speed for recent games." : age > 45 ? "A few weeks old. Game Ready and Adrenalin drivers come out every few weeks, so it's worth a check." : "Recent. Nice."),
+                Hw.GpuVendor is "NVIDIA" or "AMD" ? Sub($"The very newest {(Hw.GpuVendor == "NVIDIA" ? "Game Ready" : "Adrenalin")} drivers reach {(appName ?? (Hw.GpuVendor == "NVIDIA" ? "the NVIDIA App" : "AMD Software"))} a few weeks before Windows Update, so check there too.") : null));
+            Add(Card(g));
+
+            // updates
+            var head = new DockPanel();
+            Button check = null;
+            check = Btn(_drvBusy ? "Working…" : "Check for driver updates", async () =>
+            {
+                _drvBusy = true; _drvStatus = "Asking Windows Update. This can take up to a minute…"; Render();
+                try { await Task.Run(() => Drivers.Check()); _drvStatus = ""; foreach (var d in Drivers.Available.Where(d => d.Gaming)) _drvPicked.Add(d.Title); }
+                catch (Exception e) { _drvStatus = "Windows Update didn't answer: " + e.Message; }
+                _drvBusy = false; Render();
+            }, true);
+            check.IsEnabled = !_drvBusy;
+            DockPanel.SetDock(check, Dock.Right); head.Children.Add(check);
+            head.Children.Add(Stack(H2("Updates"), Sub(Drivers.LastCheck == DateTime.MinValue ? "Not checked yet." : $"Last checked {Drivers.LastCheck:MMM d, h:mm tt}." + (Store.State.DriverAutoCheck ? " Checks again by itself every week." : ""))));
+            var box = Stack(head);
+            if (_drvStatus.Length > 0) box.Children.Add(T(_drvStatus, 13, "Accent", null, new Thickness(0, 8, 0, 0)));
+            var avail = Drivers.Available;
+            if (avail != null)
+            {
+                if (avail.Count == 0) box.Children.Add(T("✓ Every driver Windows Update knows about is installed.", 13.5, "Good", FontWeights.SemiBold, new Thickness(0, 10, 0, 0)));
+                foreach (var d in avail)
+                {
+                    var r = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+                    var cb = new CheckBox { Style = S("Switch"), IsChecked = _drvPicked.Contains(d.Title), VerticalAlignment = VerticalAlignment.Center };
+                    cb.Click += (_, _) => { if (cb.IsChecked == true) _drvPicked.Add(d.Title); else _drvPicked.Remove(d.Title); };
+                    DockPanel.SetDock(cb, Dock.Right); r.Children.Add(cb);
+                    var title = new WrapPanel(); title.Children.Add(T(d.Title, 13.5, "Text", FontWeights.SemiBold)); title.Children.Add(Tag(Drivers.Friendly(d.Class), d.Gaming ? "Good" : "Muted"));
+                    r.Children.Add(Stack(title, Mono($"{d.Maker}{(d.Date != DateTime.MinValue ? $" · {d.Date:MMM d, yyyy}" : "")}{(d.Bytes > 0 ? $" · {Hw.Size(d.Bytes)}" : "")}", 11, "Muted")));
+                    box.Children.Add(r);
+                }
+                if (avail.Count > 0)
+                {
+                    Button install = null;
+                    install = Btn("Install selected", async () =>
+                    {
+                        var picks = avail.Where(x => _drvPicked.Contains(x.Title)).ToList();
+                        if (picks.Count == 0) { Toast("Pick at least one driver."); return; }
+                        if (!Confirm($"Install {picks.Count} driver update{(picks.Count == 1 ? "" : "s")}? {(Store.State.DriverRestorePoint ? "A restore point is made first. " : "")}Your screen may go black for a moment while a graphics driver installs.")) return;
+                        _drvBusy = true; Render();
+                        string msg = await Task.Run(() => { try { return Drivers.Install(picks, m => Dispatcher.BeginInvoke(() => { _drvStatus = m; if (_page == "drivers") Render(); })); } catch (Exception e) { return "Windows Update couldn't install them: " + e.Message; } });
+                        _drvBusy = false; _drvStatus = msg; _drvInstalled = null; Render();
+                    }, true);
+                    install.IsEnabled = !_drvBusy && Native.IsAdmin;
+                    box.Children.Add(Row(install, Native.IsAdmin ? null : Btn("Restart as administrator to install", Elevation.Restart)));
+                }
+            }
+            Add(Card(box));
+
+            Add(Card(Stack(H2("Automatic"),
+                Switch("Check every week", "Looks for driver updates in the background while you're not playing and lets you know from the tray.", Store.State.DriverAutoCheck, v => { Store.State.DriverAutoCheck = v; Store.Save(); }),
+                Switch("Install gaming driver updates by themselves", Native.IsAdmin ? "Graphics, audio, network and controller updates go in while you're not playing." : "Needs Lucado Booster to start as administrator (Settings, Start as admin at sign-in).", Store.State.DriverAutoInstall, v => { Store.State.DriverAutoInstall = v; Store.Save(); }),
+                Switch("Make a restore point before installing", "If a driver causes trouble, System Restore can roll it back.", Store.State.DriverRestorePoint, v => { Store.State.DriverRestorePoint = v; Store.Save(); }))));
+
+            // what's installed
+            var inst = Stack(H2("Your gaming drivers"));
+            foreach (var d in _drvInstalled)
+            {
+                var r = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
+                var v = Mono(d.Version + (d.Date != DateTime.MinValue ? $" · {d.Date:yyyy-MM-dd}" : ""), 11.5, d.AgeDays > 365 * 2 ? "Warn" : "Muted"); DockPanel.SetDock(v, Dock.Right); r.Children.Add(v);
+                r.Children.Add(Stack(T(d.Device, 13), Mono(d.Maker + " · " + Drivers.Friendly(d.Class switch { "DISPLAY" => "Display", "MEDIA" => "Media", "NET" => "Net", "BLUETOOTH" => "Bluetooth", "XNACOMPOSITE" => "XnaComposite", _ => "HIDClass" }), 10.5, "Muted")));
+                inst.Children.Add(r);
+            }
+            inst.Children.Add(Row(Btn("Open Windows Update's optional updates", () => Open("ms-settings:windowsupdate-optionalupdates"), false, true), Btn("Open Device Manager", () => Open("devmgmt.msc"), false, true)));
+            Add(Card(inst));
+        }
+
         // =============== Changes (journal) ===============
         private void JournalPage()
         {

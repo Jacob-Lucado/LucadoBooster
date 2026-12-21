@@ -14,6 +14,9 @@ namespace LucadoBooster.Core
     public static class Autopilot
     {
         public static event Action Changed;
+        /// <summary>The weekly driver check found gaming driver updates (the tray shows a note).</summary>
+        public static event Action<int> DriversFound;
+        private static volatile bool _driverBusy;
         public static List<Game> Library { get; private set; } = new();
         public static Game Current { get; private set; }
         public static Process CurrentProcess { get; private set; }
@@ -64,6 +67,25 @@ namespace LucadoBooster.Core
                     {
                         Cleaner.Clean(Cleaner.Find().Where(x => x.Safe).ToList());
                         Store.State.LastAutoClean = DateTime.Now; Store.Save();
+                    }
+
+                    if (Current == null && Store.State.DriverAutoCheck && DateTime.Now - Store.State.LastDriverCheck > TimeSpan.FromDays(7) && !_driverBusy)
+                    {
+                        _driverBusy = true;
+                        System.Threading.Tasks.Task.Run(() =>
+                        {
+                            try
+                            {
+                                var found = Drivers.Check().Where(d => d.Gaming).ToList();
+                                if (found.Count > 0)
+                                {
+                                    DriversFound?.Invoke(found.Count);
+                                    if (Store.State.DriverAutoInstall && Native.IsAdmin && Current == null) Drivers.Install(found, _ => { });
+                                }
+                            }
+                            catch { }
+                            finally { _driverBusy = false; }
+                        });
                     }
 
                     if (Current != null)

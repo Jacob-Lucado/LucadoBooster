@@ -41,6 +41,7 @@ namespace LucadoBooster
             menu.Items.Add("Quit", null, (_, _) => Quit());
             _tray.ContextMenuStrip = menu;
             _tray.DoubleClick += (_, _) => ShowWindow();
+            Autopilot.DriversFound += n => Dispatcher.BeginInvoke(() => _tray?.ShowBalloonTip(5000, "Driver updates", $"{n} gaming driver update{(n == 1 ? "" : "s")} available. Open Lucado Booster, Drivers to install.", Forms.ToolTipIcon.None));
             Autopilot.Changed += () => Dispatcher.BeginInvoke(() =>
             {
                 if (Autopilot.Current != null) _tray.ShowBalloonTip(3000, "Boosted", $"{Autopilot.Current.Name}: {string.Join(", ", Autopilot.CurrentApplied)}", Forms.ToolTipIcon.None);

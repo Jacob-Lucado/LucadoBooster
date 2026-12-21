@@ -26,6 +26,11 @@ namespace LucadoBooster.Core
         public bool QuietNotifications { get; set; } = true;
         public bool HoldTimerAlways { get; set; }
         public bool BenchDisk { get; set; }
+        public DateTime LastDriverCheck { get; set; } = DateTime.MinValue;
+        public int LastDriverCount { get; set; }
+        public bool DriverAutoCheck { get; set; } = true;
+        public bool DriverAutoInstall { get; set; }
+        public bool DriverRestorePoint { get; set; } = true;
         public int IdleMinutes { get; set; } = 15;
         /// <summary>Per-game settings, by the game's folder. A game with no entry uses the boost settings.</summary>
         public Dictionary<string, GameProfile> Profiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);

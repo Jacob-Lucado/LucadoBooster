@@ -26,7 +26,7 @@ namespace LucadoBooster
         {
             ("home", "⌂  Dashboard", "MONITOR"), ("pilot", "⚡  Autopilot", "MONITOR"), ("procs", "≡  Processes", "MONITOR"), ("sessions", "∿  Sessions", "MONITOR"), ("bench", "▮  Benchmark", "MONITOR"), ("net", "◎  Network", "MONITOR"),
             ("tweaks", "⚙  Tweaks", "TUNE"), ("games", "🎮  Games", "TUNE"), ("startup", "⏻  Startup apps", "TUNE"),
-            ("storage", "▤  Storage", "MACHINE"), ("journal", "↺  Changes", "MACHINE"), ("system", "▣  System", "MACHINE"), ("settings", "☰  Settings", "MACHINE")
+            ("storage", "▤  Storage", "MACHINE"), ("drivers", "⬆  Drivers", "MACHINE"), ("journal", "↺  Changes", "MACHINE"), ("system", "▣  System", "MACHINE"), ("settings", "☰  Settings", "MACHINE")
         };
 
         // power modes, slowest to fastest, by Windows' plan ids
@@ -83,6 +83,7 @@ namespace LucadoBooster
             Set("tweaks", Tweaks.All.Count(t => t.Fits() && !t.Applied).ToString());
             Set("games", Autopilot.Library.Count.ToString());
             Set("journal", Store.State.Journal.Count(c => !c.Reverted).ToString());
+            Set("drivers", Store.State.LastDriverCount > 0 ? Store.State.LastDriverCount.ToString() : "");
         }
 
         public void Go(string id)
@@ -108,6 +109,7 @@ namespace LucadoBooster
                 case "games": GamesPage(); break;
                 case "startup": StartupPage(); break;
                 case "storage": StoragePage(); break;
+                case "drivers": DriversPage(); break;
                 case "journal": JournalPage(); break;
                 case "system": SystemPage(); break;
                 case "settings": SettingsPage(); break;
