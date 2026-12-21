@@ -46,32 +46,9 @@ jobs:
             Start-Sleep -Seconds 20
           }
 
-  # The Mac app, built on a Mac: one download for Apple Silicon and one for Intel, added to the same release.
+  # The Mac app (both downloads, built one after the other on a single Mac), added to the same release
   mac:
     needs: build
-    runs-on: macos-latest
-    strategy:
-      matrix:
-        include:
-          - arch: arm64
-            label: arm64
-          - arch: x64
-            label: intel
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: 10.0.x
-      - name: Build the Mac app
-        run: |
-          TAG="${{ inputs.tag }}"
-          bash mac/packaging/build-mac.sh mac/LucadoBooster.Mac/LucadoBooster.Mac.csproj LucadoBooster "Lucado Booster" com.lucado.booster public.app-category.utilities \
-            "Lucado Booster asks apps to quit when you choose to close them before playing." \
-            mac/packaging/icon.png "${TAG#v}" ${{ matrix.arch }} "LucadoBooster-mac-${{ matrix.label }}.dmg"
-      - name: Add it to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ inputs.tag }}" "LucadoBooster-mac-${{ matrix.label }}.dmg" --clobber
-      - name: Tell the site
-        continue-on-error: true
-        run: curl -fsS -X POST --max-time 20 https://steamvaluechecker.com/booster/release-published || true
+    uses: ./.github/workflows/mac.yml
+    with:
+      tag: ${{ github.event.inputs.tag || github.ref_name }}
