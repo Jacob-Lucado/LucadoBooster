@@ -1,0 +1,61 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+
+namespace LucadoBooster.Core
+{
+    public sealed class Finding
+    {
+        public string Title = "", Detail = "", Level = "Worth fixing"; // Fix now, Worth fixing, Note
+        public int Cost;                                                 // points off the condition score
+        public Func<string> Fix;                                         // null when there's nothing to click
+    }
+
+    /// <summary>Looks the PC over and lists what's holding it back, each with a fix where one is safe to offer.</summary>
+    public static class Findings
+    {
+        public static List<Finding> Check()
+        {
+            var f = new List<Finding>();
+            void Tw(string id, string title, string detail, int cost, string level = "Worth fixing")
+            {
+                var t = Tweaks.All.FirstOrDefault(x => x.Id == id);
+                if (t == null || !t.Fits() || t.Applied) return;
+                f.Add(new Finding { Title = title, Detail = detail, Cost = cost, Level = level, Fix = t.Locked ? null : () => Tweaks.ApplyOne(t) });
+            }
+
+            if (Hw.RefreshMax > Hw.RefreshNow)
+                f.Add(new Finding { Title = $"Your screen is running at {Hw.RefreshNow} Hz but can do {Hw.RefreshMax} Hz", Detail = "Every game is capped by this. It's the single biggest free upgrade on this PC.", Level = "Fix now", Cost = 14, Fix = () => Hw.SetMaxRefresh() ? null : "Windows didn't accept the change. Set it in Settings, Display, Advanced display." });
+            if (Live.Ram >= 85)
+                f.Add(new Finding { Title = $"Memory is {Live.Ram:0}% full", Detail = "When RAM runs out Windows starts trimming programs, which is what a stutter late in a match feels like. Close browsers or let the booster trim them.", Level = "Fix now", Cost = 10, Fix = () => { Memory.TrimAll(); return null; } });
+            else if (Hw.RamBytes > 0 && Hw.RamBytes < 15L * 1024 * 1024 * 1024)
+                f.Add(new Finding { Title = $"{Hw.RamBytes / 1073741824.0:0} GB of RAM", Detail = "16 GB is the floor for most new games. Keep browsers closed while you play, or let ease-background-apps do it for you.", Level = "Note", Cost = 4 });
+            if (Hw.MemorySticks == 1)
+                f.Add(new Finding { Title = "One stick of RAM", Detail = "A single stick runs in single channel, which halves memory bandwidth. A matching second stick can add real frames in CPU-heavy games.", Level = "Note", Cost = 3 });
+            try
+            {
+                var d = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\");
+                double free = d.AvailableFreeSpace / (double)d.TotalSize;
+                if (free < 0.1) f.Add(new Finding { Title = $"Your system drive is {100 - free * 100:0}% full", Detail = "Windows needs room for updates, the page file and shader caches. Clean up or move a game to another drive.", Level = "Fix now", Cost = 10 });
+            }
+            catch { }
+            Tw("plan-high", "High performance power plan", "Switch the active plan from Balanced to High performance. Autopilot already does this while you play.", 4);
+            Tw("dvr-off", "Background game recording is on", "Xbox Game Bar is recording the last few minutes behind every game.", 7);
+            Tw("gamemode", "Game Mode is off", "Windows Update and maintenance can run in the middle of a game.", 6);
+            Tw("mmcss-games", "Raise the priority of the Games multimedia task", "Give Windows' Games scheduling profile GPU priority 8, priority 6 and the High category.", 4);
+            Tw("mouse-accel", "Mouse acceleration is on", "The same hand movement lands in different places depending on speed.", 4);
+            Tw("cpu-max", "The CPU is capped below 100%", "Something set the maximum processor state lower, which turns boost clocks off.", 8, "Fix now");
+            Tw("sticky", "Sticky Keys pops up when you tap Shift", "Five taps on Shift throws you out to the desktop.", 2);
+            if (SystemInformation.OnBattery) f.Add(new Finding { Title = "Running on battery", Detail = "Laptops cut CPU and GPU power hard on battery. Plug in for games.", Level = "Note", Cost = 0 });
+            int startup = StartupApps.List().Count(e => e.Enabled);
+            if (startup > 12) f.Add(new Finding { Title = $"{startup} programs start with Windows", Detail = "Every one is running in the background while you play. Switch off the ones you don't need on the Startup tab.", Level = "Worth fixing", Cost = 4 });
+            if (!Native.IsAdmin) f.Add(new Finding { Title = "Running without administrator rights", Detail = "Everything here works, but machine-wide tweaks stay locked until Lucado Booster is restarted as administrator.", Level = "Note", Cost = 0, Fix = () => { Elevation.Restart(); return null; } });
+            return f.OrderBy(x => x.Level == "Fix now" ? 0 : x.Level == "Worth fixing" ? 1 : 2).ThenByDescending(x => x.Cost).ToList();
+        }
+
+        public static int Score(List<Finding> f) => Math.Clamp(100 - f.Sum(x => x.Cost), 0, 100);
+
+        public static string Verdict(int score) => score >= 95 ? "Tuned" : score >= 85 ? "Solid" : score >= 70 ? "Good, with room" : score >= 50 ? "Holding you back" : "Needs work";
+    }
+}

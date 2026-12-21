@@ -12,6 +12,7 @@ namespace LucadoBooster
         private static Mutex _single;
         private Forms.NotifyIcon _tray;
         private MainWindow _window;
+        private System.Threading.Timer _live;
 
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -24,9 +25,14 @@ namespace LucadoBooster
             if (!first) { Shutdown(); return; } // one copy at a time; the tray icon brings it back
 
             Store.Load();
+            Hw.Read();
+            Live.Start();
+            // live numbers run all the time (not only while the window is open), since the session black box reads them
+            _live = new System.Threading.Timer(_ => { try { Live.Sample(); } catch { } }, null, 0, 1000);
             WinStartup.Apply(Store.State.StartWithWindows);
             Autopilot.Start();
             Updater.Start();
+            Balancer.Start();
 
             _tray = new Forms.NotifyIcon { Text = "Lucado Booster", Visible = true, Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath) };
             var menu = new Forms.ContextMenuStrip();
@@ -57,6 +63,7 @@ namespace LucadoBooster
         public void Quit()
         {
             Autopilot.Stop();
+            Balancer.Stop();
             if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
             Shutdown();
         }

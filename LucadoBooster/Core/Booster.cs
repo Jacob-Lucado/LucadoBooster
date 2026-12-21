@@ -38,18 +38,22 @@ namespace LucadoBooster.Core
 
         private readonly List<(int pid, ProcessPriorityClass before, string name)> _calmed = new();
         private bool _timerHeld;
-        private Change _plan, _gpu;
+        private Change _plan, _gpu, _fso, _toast;
         public List<string> Applied { get; } = new();
 
         public void Apply(Process game, Game info)
         {
             var s = Store.State;
+            var pr = Store.ProfileFor(info);
             Applied.Clear();
-            if (s.BoostPowerPlan) TryPowerPlan();
-            if (s.BoostPriority) TryPriority(game);
-            if (s.BoostTimer && Native.HoldFastTimer(true)) { _timerHeld = true; Log("timer", "0.5ms", "", "on", "Fast system timer (0.5 ms) while playing"); Applied.Add("Fast timer"); }
-            if (s.BoostGpuPreference) TryGpu(info?.Exe ?? Exe(game));
-            if (s.CalmBackground) Calm(s.TrimOnLaunch);
+            if (pr.PowerPlan) TryPowerPlan();
+            if (pr.Priority != "Normal") TryPriority(game, pr.Priority == "AboveNormal" ? ProcessPriorityClass.AboveNormal : ProcessPriorityClass.High);
+            if (pr.Timer && Native.HoldFastTimer(true)) { _timerHeld = true; Log("timer", "0.5ms", "", "on", "Fast system timer (0.5 ms) while playing"); Applied.Add("Fast timer"); }
+            if (pr.Gpu) TryGpu(info?.Exe ?? Exe(game));
+            if (pr.PerformanceCores) TryPCores(game);
+            if (pr.NoFullscreenOptimizations) TryFso(Exe(game));
+            if (s.QuietNotifications) TryQuiet();
+            if (pr.Calm) Calm(s.TrimOnLaunch);
             Store.Save();
         }
 
@@ -61,7 +65,39 @@ namespace LucadoBooster.Core
             _calmed.Clear();
             if (_plan != null) { Native.PowerCfg("/setactive " + _plan.Before); _plan.Reverted = true; _plan = null; }
             if (_gpu != null) { RestoreGpu(_gpu); _gpu.Reverted = true; _gpu = null; }
+            if (_fso != null) { Tweaks.RestoreReg(_fso); _fso.Reverted = true; _fso = null; }
+            if (_toast != null) { Tweaks.RestoreReg(_toast); _toast.Reverted = true; _toast = null; }
             Store.Save();
+        }
+
+        /// <summary>On chips with performance and efficiency cores, keeps the game on the fast ones. Ends with the game, nothing to undo.</summary>
+        private void TryPCores(Process game)
+        {
+            if (!Hw.Hybrid || Hw.PMask == 0) return;
+            try { game.ProcessorAffinity = (IntPtr)(long)Hw.PMask; Applied.Add($"Pinned to {Hw.PCores} performance cores"); } catch { }
+        }
+
+        /// <summary>Turns off fullscreen optimizations for this exe while it runs (the same box as in its Properties, Compatibility tab).</summary>
+        private void TryFso(string exe)
+        {
+            if (string.IsNullOrEmpty(exe)) return;
+            const string path = @"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers";
+            string cur = Tweaks.Read("HKCU", path, exe) as string ?? "";
+            if (cur.Contains("DISABLEDXMAXIMIZEDWINDOWEDMODE")) return;
+            string next = string.IsNullOrEmpty(cur) ? "~ DISABLEDXMAXIMIZEDWINDOWEDMODE" : cur + " DISABLEDXMAXIMIZEDWINDOWEDMODE";
+            Tweaks.Write("", $"Fullscreen optimizations off for {Path.GetFileName(exe)}", "HKCU", path, exe, next, RegistryValueKind.String);
+            _fso = Store.State.Journal.Last();
+            Applied.Add("Fullscreen optimizations off");
+        }
+
+        /// <summary>Silences Windows' pop-up notifications while you play and brings them back after.</summary>
+        private void TryQuiet()
+        {
+            const string path = @"Software\Microsoft\Windows\CurrentVersion\PushNotifications";
+            if (Tweaks.Read("HKCU", path, "ToastEnabled") is int v && v == 0) return;
+            Tweaks.Write("", "Notifications paused while playing", "HKCU", path, "ToastEnabled", 0);
+            _toast = Store.State.Journal.Last();
+            Applied.Add("Notifications paused");
         }
 
         public int CalmedCount => _calmed.Count;
@@ -79,15 +115,15 @@ namespace LucadoBooster.Core
             Applied.Add(target == Ultimate ? "Ultimate Performance plan" : "High performance plan");
         }
 
-        private void TryPriority(Process game)
+        private void TryPriority(Process game, ProcessPriorityClass want)
         {
             try
             {
-                if (game.PriorityClass is ProcessPriorityClass.High or ProcessPriorityClass.RealTime) return;
+                if (game.PriorityClass is ProcessPriorityClass.High or ProcessPriorityClass.RealTime || game.PriorityClass == want) return;
                 var before = game.PriorityClass;
-                game.PriorityClass = ProcessPriorityClass.High; // High, never Realtime: Realtime can starve mouse and audio
-                Log("priority", game.ProcessName, before.ToString(), "High", $"{game.ProcessName} set to High priority");
-                Applied.Add("High priority");
+                game.PriorityClass = want; // High at most, never Realtime: Realtime can starve mouse and audio
+                Log("priority", game.ProcessName, before.ToString(), want.ToString(), $"{game.ProcessName} set to {(want == ProcessPriorityClass.High ? "High" : "Above normal")} priority");
+                Applied.Add(want == ProcessPriorityClass.High ? "High priority" : "Above normal priority");
             }
             catch { /* protected game process: fine */ }
         }
@@ -154,13 +190,14 @@ namespace LucadoBooster.Core
         public static int UndoAll()
         {
             int n = 0;
-            foreach (var c in Store.State.Journal.Where(x => !x.Reverted).Reverse().ToList())
+            foreach (var c in Store.State.Journal.Where(x => !x.Reverted && string.IsNullOrEmpty(x.Group)).Reverse().ToList())
             {
                 try
                 {
                     if (c.Kind == "powerplan" && !string.IsNullOrEmpty(c.Before)) Native.PowerCfg("/setactive " + c.Before);
                     else if (c.Kind == "gpupref") RestoreGpu(c);
                     else if (c.Kind == "timer") Native.HoldFastTimer(false);
+                    else if (c.Kind == "reg") Tweaks.RestoreReg(c);
                     c.Reverted = true; n++;
                 }
                 catch { }

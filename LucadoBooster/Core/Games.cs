@@ -30,6 +30,10 @@ namespace LucadoBooster.Core
             try { all.AddRange(Steam()); } catch { }
             try { all.AddRange(Epic()); } catch { }
             try { all.AddRange(Gog()); } catch { }
+            try { all.AddRange(Xbox()); } catch { }
+            try { all.AddRange(Riot()); } catch { }
+            try { all.AddRange(Ubisoft()); } catch { }
+            try { all.AddRange(Installed()); } catch { }
             foreach (string exe in Store.State.Extra)
                 if (File.Exists(exe)) all.Add(new Game { Name = Path.GetFileNameWithoutExtension(exe), Exe = exe, Folder = Path.GetDirectoryName(exe), Source = "Added by you" });
             return all.Where(g => Directory.Exists(g.Folder)).GroupBy(g => g.Folder.TrimEnd('\\'), StringComparer.OrdinalIgnoreCase).Select(x => x.First())
@@ -95,6 +99,75 @@ namespace LucadoBooster.Core
                 if (!string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(folder))
                     yield return new Game { Name = name, Folder = folder, Exe = string.IsNullOrEmpty(exe) ? BestExe(folder) : exe, Source = "GOG" };
             }
+        }
+
+        /// <summary>Xbox app / Game Pass games install to an XboxGames folder on any drive, one folder per game with the exe under Content.</summary>
+        private static IEnumerable<Game> Xbox()
+        {
+            foreach (var d in DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady))
+            {
+                string root = Path.Combine(d.RootDirectory.FullName, "XboxGames");
+                if (!Directory.Exists(root)) continue;
+                foreach (string g in Directory.GetDirectories(root))
+                {
+                    string content = Path.Combine(g, "Content");
+                    string folder = Directory.Exists(content) ? content : g;
+                    yield return new Game { Name = Path.GetFileName(g), Folder = folder, Exe = BestExe(folder), Source = "Xbox" };
+                }
+            }
+        }
+
+        /// <summary>Riot's launcher keeps a settings file per installed game (League, VALORANT, Legends of Runeterra).</summary>
+        private static IEnumerable<Game> Riot()
+        {
+            string meta = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Riot Games", "Metadata");
+            if (!Directory.Exists(meta)) yield break;
+            foreach (string f in Directory.EnumerateFiles(meta, "*.product_settings.yaml", SearchOption.AllDirectories))
+            {
+                string text; try { text = File.ReadAllText(f); } catch { continue; }
+                string folder = Regex.Match(text, "product_install_full_path:\\s*\"?([^\"\\r\\n]+)").Groups[1].Value.Trim().Replace('/', '\\');
+                if (string.IsNullOrEmpty(folder) || f.Contains("riot_client", StringComparison.OrdinalIgnoreCase)) continue;
+                string name = Path.GetFileName(folder.TrimEnd('\\'));
+                yield return new Game { Name = name, Folder = folder, Exe = BestExe(folder), Source = "Riot" };
+            }
+        }
+
+        private static IEnumerable<Game> Ubisoft()
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs");
+            if (key == null) yield break;
+            foreach (string id in key.GetSubKeyNames())
+            {
+                using var k = key.OpenSubKey(id);
+                string folder = (k?.GetValue("InstallDir") as string)?.Replace('/', '\\');
+                if (!string.IsNullOrEmpty(folder)) yield return new Game { Name = Path.GetFileName(folder.TrimEnd('\\')), Folder = folder, Exe = BestExe(folder), Source = "Ubisoft" };
+            }
+        }
+
+        /// <summary>Battle.net, EA, Rockstar and friends register their games with Windows like any program; this reads those entries.</summary>
+        private static IEnumerable<Game> Installed()
+        {
+            var publishers = new (string match, string source)[] { ("Blizzard", "Battle.net"), ("Electronic Arts", "EA"), ("Rockstar Games", "Rockstar"), ("Bethesda", "Bethesda"), ("Activision", "Battle.net"), ("Riot Games", "Riot"), ("miHoYo", "HoYoverse"), ("COGNOSPHERE", "HoYoverse") };
+            foreach (var hive in new[] { Registry.LocalMachine, Registry.CurrentUser })
+                foreach (string path in new[] { @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" })
+                {
+                    using var root = hive.OpenSubKey(path);
+                    if (root == null) continue;
+                    foreach (string id in root.GetSubKeyNames())
+                    {
+                        Game g = null;
+                        try
+                        {
+                            using var k = root.OpenSubKey(id);
+                            string pub = k?.GetValue("Publisher") as string ?? "", name = k?.GetValue("DisplayName") as string ?? "", folder = (k?.GetValue("InstallLocation") as string ?? "").Trim('"');
+                            var hit = publishers.FirstOrDefault(x => pub.Contains(x.match, StringComparison.OrdinalIgnoreCase));
+                            if (hit.match != null && name.Length > 0 && Directory.Exists(folder) && !Regex.IsMatch(name, "launcher|\\bEA app\\b|battle\\.net$|social club|redistributable|anti-?cheat|uninstall", RegexOptions.IgnoreCase))
+                                g = new Game { Name = name, Folder = folder, Exe = BestExe(folder), Source = hit.source };
+                        }
+                        catch { }
+                        if (g != null) yield return g;
+                    }
+                }
         }
 
         private static string Field(string acf, string key)

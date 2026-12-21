@@ -19,6 +19,22 @@ namespace LucadoBooster.Core
         public bool TrimOnLaunch { get; set; } = true;
         public bool AutoCleanWeekly { get; set; } = true;
         public bool AutoUpdate { get; set; } = true;
+        public bool ProBalance { get; set; } = true;
+        public bool FocusBoost { get; set; } = true;
+        public bool PerformanceCores { get; set; } = true;
+        public bool IdlePowerSaver { get; set; }
+        public bool QuietNotifications { get; set; } = true;
+        public bool HoldTimerAlways { get; set; }
+        public bool BenchDisk { get; set; }
+        public int IdleMinutes { get; set; } = 15;
+        /// <summary>Per-game settings, by the game's folder. A game with no entry uses the boost settings.</summary>
+        public Dictionary<string, GameProfile> Profiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Priority and core rules the user pinned to a program; applied whenever it runs.</summary>
+        public List<ProcessRule> Rules { get; set; } = new();
+        public List<BenchRun> Benchmarks { get; set; } = new();
+        public List<NetRun> NetRuns { get; set; } = new();
+        /// <summary>Startup entries Lucado Booster switched off, with everything needed to switch them back on.</summary>
+        public List<StartupEntry> StartupOff { get; set; } = new();
         public DateTime LastAutoClean { get; set; } = DateTime.MinValue;
         /// <summary>Games the user turned auto-boost off for, by exe path.</summary>
         public HashSet<string> Skipped { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -26,6 +42,59 @@ namespace LucadoBooster.Core
         public List<string> Extra { get; set; } = new();
         public List<SessionReport> Sessions { get; set; } = new();
         public List<Change> Journal { get; set; } = new();
+    }
+
+    public sealed class GameProfile
+    {
+        public string Priority { get; set; } = "High";        // High, AboveNormal, Normal
+        public bool PowerPlan { get; set; } = true;
+        public bool Timer { get; set; } = true;
+        public bool Calm { get; set; } = true;
+        public bool PerformanceCores { get; set; } = true;
+        public bool NoFullscreenOptimizations { get; set; }
+        public bool Gpu { get; set; } = true;
+        public string Notes { get; set; } = "";
+    }
+
+    public sealed class ProcessRule
+    {
+        public string Name { get; set; } = "";                // process name without .exe
+        public string Priority { get; set; } = "Normal";      // Idle, BelowNormal, Normal, AboveNormal, High
+        public string Cores { get; set; } = "All";            // All, Performance, Efficiency
+    }
+
+    public sealed class BenchRun
+    {
+        public DateTime At { get; set; } = DateTime.Now;
+        public double CpuSingle { get; set; }   // points, higher is better
+        public double CpuMulti { get; set; }
+        public double MemoryGBs { get; set; }
+        public double DiskWriteMBs { get; set; }
+        public double DiskReadMBs { get; set; }
+        public string Note { get; set; } = "";
+    }
+
+    public sealed class NetRun
+    {
+        public DateTime At { get; set; } = DateTime.Now;
+        public List<NetResult> Results { get; set; } = new();
+    }
+
+    public sealed class NetResult
+    {
+        public string Name { get; set; } = "";
+        public string Host { get; set; } = "";
+        public double AvgMs { get; set; }
+        public double JitterMs { get; set; }
+        public double LossPct { get; set; }
+    }
+
+    public sealed class StartupEntry
+    {
+        public string Name { get; set; } = "";
+        public string Where { get; set; } = "";    // HKCU, HKLM, Folder, CommonFolder
+        public string Command { get; set; } = "";  // the Run value, or the shortcut's path
+        public DateTime At { get; set; } = DateTime.Now;
     }
 
     /// <summary>One thing Lucado Booster changed, with the value it replaced, so it can always be put back.</summary>
@@ -37,6 +106,7 @@ namespace LucadoBooster.Core
         public string Before { get; set; } = "";   // the old value
         public string After { get; set; } = "";
         public string Label { get; set; } = "";    // how it reads in History
+        public string Group { get; set; } = "";    // the tweak it belongs to, so a tweak can be undone on its own
         public bool Reverted { get; set; }
     }
 
@@ -50,6 +120,16 @@ namespace LucadoBooster.Core
         public double PeakRamMb { get; set; }
         public int Calmed { get; set; }
         public List<string> Applied { get; set; } = new();
+        public string Folder { get; set; } = "";
+        public double AvgRamPct { get; set; }
+        public int Demoted { get; set; }
+        public List<int> Timeline { get; set; } = new();   // whole-PC CPU % every couple of seconds
+        public List<int> GpuLine { get; set; } = new();
+        public double PeakCpu { get; set; }
+        public double PeakRamPct { get; set; }
+        public double AvgGpu { get; set; }
+        public int Processes { get; set; }
+        public string Profile { get; set; } = "";
     }
 
     public static class Store
@@ -58,6 +138,16 @@ namespace LucadoBooster.Core
         private static readonly string FilePath = Path.Combine(Dir, "state.json");
         private static readonly object Gate = new();
         public static AppState State { get; private set; } = new();
+        public static GameProfile ProfileFor(Game g)
+        {
+            if (g == null) return new GameProfile();
+            if (!State.Profiles.TryGetValue(g.Folder, out var p))
+            {
+                var s = State;
+                p = new GameProfile { Priority = s.BoostPriority ? "High" : "Normal", PowerPlan = s.BoostPowerPlan, Timer = s.BoostTimer, Calm = s.CalmBackground, Gpu = s.BoostGpuPreference, PerformanceCores = s.PerformanceCores };
+            }
+            return p;
+        }
 
         public static void Load()
         {
@@ -79,6 +169,8 @@ namespace LucadoBooster.Core
                     // Keep the files small: the last 60 sessions and 400 changes are plenty.
                     if (State.Sessions.Count > 60) State.Sessions.RemoveRange(0, State.Sessions.Count - 60);
                     if (State.Journal.Count > 400) State.Journal.RemoveRange(0, State.Journal.Count - 400);
+                    if (State.Benchmarks.Count > 40) State.Benchmarks.RemoveRange(0, State.Benchmarks.Count - 40);
+                    if (State.NetRuns.Count > 40) State.NetRuns.RemoveRange(0, State.NetRuns.Count - 40);
                     string tmp = FilePath + ".tmp";
                     File.WriteAllText(tmp, JsonSerializer.Serialize(State, new JsonSerializerOptions { WriteIndented = true }));
                     File.Move(tmp, FilePath, true);

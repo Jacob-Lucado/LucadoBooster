@@ -13,6 +13,7 @@ namespace LucadoBooster.Core
         public long Bytes { get; set; }
         public bool Safe { get; set; } = true;   // safe ones are cleaned by the weekly autopilot
         public string Why { get; set; } = "";
+        public bool Admin { get; set; }
     }
 
     /// <summary>
@@ -21,6 +22,7 @@ namespace LucadoBooster.Core
     /// </summary>
     public static class Cleaner
     {
+        private static string Win => Environment.GetFolderPath(Environment.SpecialFolder.Windows);
         private static string Local => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
         public static List<Junk> Find()
@@ -34,10 +36,17 @@ namespace LucadoBooster.Core
                 new() { Label = "AMD shader cache", Path = System.IO.Path.Combine(Local, "AMD", "DxCache"), Why = "Rebuilt by the driver." },
                 new() { Label = "AMD Vulkan cache", Path = System.IO.Path.Combine(Local, "AMD", "VkCache"), Why = "Rebuilt by the driver." },
                 new() { Label = "Windows crash dumps", Path = System.IO.Path.Combine(Local, "CrashDumps"), Why = "Only useful to developers." },
-                new() { Label = "Steam download leftovers", Path = SteamDownloading(), Why = "Pieces of finished or canceled downloads.", Safe = false }
+                new() { Label = "Steam download leftovers", Path = SteamDownloading(), Why = "Pieces of finished or canceled downloads.", Safe = false },
+                new() { Label = "Windows temp files", Path = System.IO.Path.Combine(Win, "Temp"), Why = "System scratch space. Windows rebuilds it when needed.", Safe = false, Admin = true },
+                new() { Label = "Windows Update downloads", Path = System.IO.Path.Combine(Win, "SoftwareDistribution", "Download"), Why = "Update packages that are already installed.", Safe = false, Admin = true },
+                new() { Label = "Delivery Optimization cache", Path = System.IO.Path.Combine(Win, "ServiceProfiles", "NetworkService", "AppData", "Local", "Microsoft", "Windows", "DeliveryOptimization", "Cache"), Why = "Pieces of updates Windows shares with other PCs.", Safe = false, Admin = true },
+                new() { Label = "Error reports", Path = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Microsoft", "Windows", "WER"), Why = "Crash reports already sent (or never going to be).", Safe = false, Admin = true },
+                new() { Label = "Thumbnail cache", Path = System.IO.Path.Combine(Local, "Microsoft", "Windows", "Explorer"), Why = "Explorer's picture previews. Rebuilt as you browse.", Safe = false },
+                new() { Label = "Browser caches (Chrome and Edge)", Path = System.IO.Path.Combine(Local, "Google", "Chrome", "User Data", "Default", "Cache"), Why = "Downloaded web page pieces. Close the browser first.", Safe = false },
+                new() { Label = "Edge cache", Path = System.IO.Path.Combine(Local, "Microsoft", "Edge", "User Data", "Default", "Cache"), Why = "Downloaded web page pieces. Close Edge first.", Safe = false }
             };
             foreach (var j in spots) j.Bytes = Size(j.Path);
-            return spots.Where(j => j.Bytes > 1024 * 1024).ToList();
+            return spots.Where(j => !string.IsNullOrEmpty(j.Path) && Directory.Exists(j.Path)).ToList();
         }
 
         /// <summary>Moves what it can to the Recycle Bin. Returns how many bytes were freed.</summary>
@@ -77,6 +86,8 @@ namespace LucadoBooster.Core
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern int SHFileOperation(ref ShFileOp op);
         private const uint FoDelete = 3;
         private const ushort FofSilent = 0x4, FofNoConfirmation = 0x10, FofAllowUndo = 0x40, FofNoErrorUi = 0x400, FofNoConfirmMkdir = 0x200;
+
+        public static bool RecycleOne(string path) => !InUse(path) && Recycle(path);
 
         private static bool Recycle(string path)
         {

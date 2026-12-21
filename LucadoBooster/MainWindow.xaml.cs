@@ -1,282 +1,214 @@
 using LucadoBooster.Core;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using static LucadoBooster.Ui;
 
 namespace LucadoBooster
 {
     public partial class MainWindow : Window
     {
         private string _page = "home";
-        private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(2) };
+        private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(1) };
+        /// <summary>Bits of the current page that update every second without rebuilding the page.</summary>
+        private readonly List<Action> _live = new();
+        private readonly Dictionary<string, RadioButton> _navButtons = new();
+        private readonly Spark _topSpark = new() { Source = () => Live.CpuHist, Fill = false };
+
+        private static readonly (string id, string label, string section)[] Pages =
+        {
+            ("home", "⌂  Dashboard", "MONITOR"), ("pilot", "⚡  Autopilot", "MONITOR"), ("procs", "≡  Processes", "MONITOR"), ("sessions", "∿  Sessions", "MONITOR"), ("bench", "▮  Benchmark", "MONITOR"), ("net", "◎  Network", "MONITOR"),
+            ("tweaks", "⚙  Tweaks", "TUNE"), ("games", "🎮  Games", "TUNE"), ("startup", "⏻  Startup apps", "TUNE"),
+            ("storage", "▤  Storage", "MACHINE"), ("journal", "↺  Changes", "MACHINE"), ("system", "▣  System", "MACHINE"), ("settings", "☰  Settings", "MACHINE")
+        };
+
+        // power modes, slowest to fastest, by Windows' plan ids
+        private static readonly (string name, string guid)[] Modes =
+        {
+            ("Super save", "a1841308-3541-4fab-bc81-f71556f20b4a"), ("Power save", "a1841308-3541-4fab-bc81-f71556f20b4a"), ("Balanced", "381b4222-f694-41f0-9685-ff5bb260df2e"),
+            ("Full speed", Booster.High), ("Super speed", Booster.Ultimate)
+        };
 
         public MainWindow()
         {
             InitializeComponent();
-            Autopilot.Changed += OnChanged;
-            _tick.Tick += (_, _) => { UpdatePilot(); if (_page == "home") Render(); };
+            Ver.Text = "v" + Updater.CurrentText; SVer.Text = "v" + Updater.CurrentText;
+            Machine.Text = $"{(Hw.IsLaptop ? "Laptop" : "Desktop")} · {Hw.Cpu} · {Hw.Gpu}";
+            TopSpark.Child = _topSpark;
+            BuildNav();
+            AdminBadge.BorderBrush = Native.IsAdmin ? B("Good") : B("Warn");
+            AdminText.Text = Native.IsAdmin ? "ADMINISTRATOR" : "STANDARD USER"; AdminText.Foreground = AdminBadge.BorderBrush;
+            ElevateBtn.Visibility = Native.IsAdmin ? Visibility.Collapsed : Visibility.Visible;
+            ElevateBtn.Click += (_, _) => Elevation.Restart();
+            PaletteBtn.Click += (_, _) => Palette();
+            BoostBtn.Click += (_, _) => BoostNow();
+            PowerLeft.Click += (_, _) => ShiftPower(-1); PowerRight.Click += (_, _) => ShiftPower(1);
+            for (int i = 0; i < 5; i++) PowerSteps.Children.Add(new Border { Margin = new Thickness(2, 0, 2, 0), CornerRadius = new CornerRadius(2) });
+            Autopilot.Changed += () => Dispatcher.BeginInvoke(() => { UpdateChrome(); if (_page is "home" or "pilot" or "sessions") Render(); });
+            Balancer.Event += e => Dispatcher.BeginInvoke(() => SEvent.Text = e);
+            _tick.Tick += (_, _) => { UpdateChrome(); foreach (var a in _live.ToList()) try { a(); } catch { } };
             _tick.Start();
-            Closing += (s, e) => { e.Cancel = true; Hide(); }; // closing tucks it into the tray; Quit lives there
+            Closing += (s, e) => { e.Cancel = true; Hide(); };
+            PreviewKeyDown += Keys;
+            UpdatePower(); UpdateChrome(); Render();
+        }
+
+        private void BuildNav()
+        {
+            Nav.Children.Clear(); _navButtons.Clear();
+            string section = null;
+            foreach (var (id, label, sec) in Pages)
+            {
+                if (sec != section) { Nav.Children.Add(new TextBlock { Text = sec, Style = S("Section") }); section = sec; }
+                var r = new RadioButton { Style = S("Nav"), GroupName = "nav", Tag = id, IsChecked = id == _page };
+                var d = new DockPanel();
+                var badge = new TextBlock { FontSize = 11, Foreground = B("Muted"), VerticalAlignment = VerticalAlignment.Center };
+                DockPanel.SetDock(badge, Dock.Right); d.Children.Add(badge); d.Children.Add(new TextBlock { Text = label });
+                r.Content = d; r.Checked += (_, _) => Go(id);
+                Nav.Children.Add(r); _navButtons[id] = r;
+            }
+            UpdateBadges();
+        }
+
+        private void UpdateBadges()
+        {
+            void Set(string id, string t) { if (_navButtons.TryGetValue(id, out var r) && r.Content is DockPanel d && d.Children[0] is TextBlock b) b.Text = t; }
+            Set("tweaks", Tweaks.All.Count(t => t.Fits() && !t.Applied).ToString());
+            Set("games", Autopilot.Library.Count.ToString());
+            Set("journal", Store.State.Journal.Count(c => !c.Reverted).ToString());
+        }
+
+        public void Go(string id)
+        {
+            _page = id;
+            if (_navButtons.TryGetValue(id, out var r) && r.IsChecked != true) r.IsChecked = true;
+            Scroller.ScrollToTop();
             Render();
-            UpdatePilot();
         }
 
-        private void OnChanged() => Dispatcher.BeginInvoke(() => { UpdatePilot(); Render(); });
-
-        private void Nav_Checked(object sender, RoutedEventArgs e)
+        public void Render()
         {
-            if (sender is RadioButton r && r.Tag is string t) { _page = t; if (Page != null) Render(); }
-        }
-
-        private void UpdatePilot()
-        {
-            if (PilotState == null) return;
-            if (!Store.State.AutoBoost) { PilotState.Text = "Autopilot off"; PilotState.Foreground = Brush("Muted"); PilotSub.Text = "Turn it on in Settings"; return; }
-            PilotState.Foreground = Brush("Good");
-            if (Autopilot.Current != null) { PilotState.Text = "Boosting"; PilotSub.Text = Autopilot.Current.Name; }
-            else { PilotState.Text = "Autopilot on"; PilotSub.Text = $"Watching {Autopilot.Library.Count} games"; }
-        }
-
-        private void Render()
-        {
+            _live.Clear();
             Page.Children.Clear();
             switch (_page)
             {
-                case "games": Games(); break;
-                case "tweaks": Tweaks(); break;
-                case "clean": Clean(); break;
-                case "history": History(); break;
-                case "settings": Settings(); break;
-                default: Home(); break;
+                case "pilot": PilotPage(); break;
+                case "procs": ProcessesPage(); break;
+                case "sessions": SessionsPage(); break;
+                case "bench": BenchPage(); break;
+                case "net": NetPage(); break;
+                case "tweaks": TweaksPage(); break;
+                case "games": GamesPage(); break;
+                case "startup": StartupPage(); break;
+                case "storage": StoragePage(); break;
+                case "journal": JournalPage(); break;
+                case "system": SystemPage(); break;
+                case "settings": SettingsPage(); break;
+                default: HomePage(); break;
             }
+            UpdateBadges();
         }
 
-        // ---------- pages ----------
+        private void Add(UIElement e) => Page.Children.Add(e);
+        private void Head(string title, string sub) { Add(H1(title)); if (!string.IsNullOrEmpty(sub)) { var s = Sub(sub); s.Margin = new Thickness(0, 0, 0, 18); s.MaxWidth = 900; s.HorizontalAlignment = HorizontalAlignment.Left; Add(s); } }
+        private void Toast(string msg) { SEvent.Text = msg; }
+        private void Say(string msg) => MessageBox.Show(this, msg, "Lucado Booster");
 
-        private void Home()
+        private void UpdateChrome()
         {
-            Head("Dashboard", "Launch a game and it gets boosted on its own. Close it and everything goes back the way it was.");
-            var c = Card();
-            if (Autopilot.Current != null)
+            TCpu.Text = $"{Live.Cpu:0}%"; TGpu.Text = $"{Live.Gpu:0}%"; TRam.Text = $"{Live.RamUsedGb:0.0}/{Live.RamTotalGb:0}G";
+            TClock.Text = Live.ClockMhz > 0 ? $"{Live.ClockMhz:0} MHz" : "-"; TTimer.Text = $"{Native.CurrentTimerMs():0.00} ms";
+            _topSpark.InvalidateVisual();
+            if (!Store.State.AutoBoost) { PilotState.Text = "Autopilot off"; PilotState.Foreground = B("Muted"); PilotSub.Text = "Turn it on in Autopilot"; }
+            else if (Autopilot.Current != null) { PilotState.Text = "Boosting"; PilotState.Foreground = B("Good"); PilotSub.Text = $"{Autopilot.Current.Name} · {DateTime.Now - Autopilot.CurrentSince:h\\:mm\\:ss}"; }
+            else { PilotState.Text = "Autopilot on"; PilotState.Foreground = B("Good"); PilotSub.Text = $"Watching {Autopilot.Library.Count} games · {Live.Procs:0} processes"; }
+            SPilot.Text = Store.State.AutoBoost ? "AUTOPILOT ON" : "AUTOPILOT OFF";
+            SUndo.Text = $"{Store.State.Journal.Count(c => !c.Reverted)} UNDO POINTS";
+        }
+
+        // ---------- power mode ----------
+        private int _mode = 2;
+        private void UpdatePower()
+        {
+            string a = Regex.Match(Native.PowerCfg("/getactivescheme"), "[0-9a-fA-F-]{36}").Value;
+            _mode = a.Equals(Booster.Ultimate, StringComparison.OrdinalIgnoreCase) ? 4 : a.Equals(Booster.High, StringComparison.OrdinalIgnoreCase) ? 3 : a.Equals(Modes[0].guid, StringComparison.OrdinalIgnoreCase) ? 1 : 2;
+            PaintPower();
+        }
+        private void PaintPower()
+        {
+            PowerName.Text = Modes[_mode].name;
+            for (int i = 0; i < 5; i++) ((Border)PowerSteps.Children[i]).Background = i <= _mode ? B("Brand") : B("Track");
+        }
+        private void ShiftPower(int d)
+        {
+            int next = Math.Clamp(_mode + d, 0, 4);
+            if (next == 4 && !Native.PowerCfg("/list").Contains(Booster.Ultimate, StringComparison.OrdinalIgnoreCase))
             {
-                var since = DateTime.Now - Autopilot.CurrentSince;
-                c.Children.Add(H2($"🔥 {Autopilot.Current.Name}"));
-                c.Children.Add(Sub($"Boosted for {since:h\\:mm\\:ss} · from {Autopilot.Current.Source}"));
-                c.Children.Add(Chips(Autopilot.CurrentApplied));
+                if (!Native.IsAdmin) { Toast("Super speed uses the Ultimate Performance plan, which needs admin to add the first time."); return; }
+                Native.PowerCfg($"/duplicatescheme {Booster.Ultimate} {Booster.Ultimate}");
             }
-            else
-            {
-                c.Children.Add(H2("Nothing running"));
-                c.Children.Add(Sub(Store.State.AutoBoost ? "Start any game from your library. You don't need this window open." : "Autopilot is off. Turn it on in Settings to boost games as they start."));
-            }
-
-            var s = Store.State.Sessions;
-            var stats = new WrapPanel { Margin = new Thickness(0, 0, 0, 14) };
-            stats.Children.Add(Stat(Autopilot.Library.Count.ToString(), "games found"));
-            stats.Children.Add(Stat(s.Count.ToString(), "boosted sessions"));
-            stats.Children.Add(Stat(Hours(s.Sum(x => (x.Ended - x.Started).TotalHours)), "played boosted"));
-            stats.Children.Add(Stat($"{Native.CurrentTimerMs():0.0} ms", "system timer now"));
-            Page.Children.Add(stats);
-
-            var last = s.LastOrDefault();
-            if (last != null)
-            {
-                var l = Card();
-                l.Children.Add(H2("Last session"));
-                l.Children.Add(Sub($"{last.Game} · {Hours((last.Ended - last.Started).TotalHours)} · average CPU {last.AvgCpu}% · peak RAM {last.PeakRamMb:0} MB"));
-                l.Children.Add(Chips(last.Applied));
-            }
-            var u = Card();
-            u.Children.Add(H2("Safety net"));
-            int open = Store.State.Journal.Count(x => !x.Reverted);
-            u.Children.Add(Sub(open == 0 ? "Everything is at your normal settings." : $"{open} change(s) are active right now and will be undone when the game closes."));
-            u.Children.Add(Row(Btn("Undo everything now", (_, _) => { int n = Booster.UndoAll(); Toast($"Put back {n} change(s)."); Render(); })));
+            Native.PowerCfg("/setactive " + Modes[next].guid);
+            // the two saver steps share Windows' Power saver plan; Super save also caps the CPU at 70% for the quietest fan
+            Native.PowerCfg($"/setacvalueindex scheme_current 54533251-82be-4824-96c1-47b60b740d00 bc5038f7-23e0-4960-96da-33abaf5935ec {(next == 0 ? 70 : 100)}");
+            Native.PowerCfg("/setactive scheme_current");
+            _mode = next; PaintPower(); Toast($"Power mode: {Modes[next].name}");
         }
 
-        private void Games()
+        // ---------- boost now: everything in the safe catalogue that's off, plus memory and the timer ----------
+        private void BoostNow()
         {
-            Head("Games", "Found automatically from Steam, Epic and GOG. Switch one off to leave it alone.");
-            Page.Children.Add(Row(Btn("Scan again", (_, _) => { Autopilot.Rescan(); Render(); }), Btn("Add a game…", (_, _) => AddGame())));
-            if (Autopilot.Library.Count == 0) { var c = Card(); c.Children.Add(Sub("No games found yet. Use “Add a game…” to pick an .exe.")); return; }
-            foreach (var g in Autopilot.Library.OrderBy(x => x.Name))
-            {
-                var c = Card();
-                var grid = new DockPanel();
-                var cb = new CheckBox { IsChecked = !Store.State.Skipped.Contains(g.Folder), Content = "Boost", VerticalAlignment = VerticalAlignment.Center };
-                cb.Click += (_, _) => { if (cb.IsChecked == true) Store.State.Skipped.Remove(g.Folder); else Store.State.Skipped.Add(g.Folder); Store.Save(); };
-                DockPanel.SetDock(cb, Dock.Right);
-                grid.Children.Add(cb);
-                var info = new StackPanel();
-                info.Children.Add(new TextBlock { Text = g.Name, FontWeight = FontWeights.SemiBold, FontSize = 15 });
-                info.Children.Add(Sub($"{g.Source} · {g.Folder}"));
-                grid.Children.Add(info);
-                c.Children.Add(grid);
-                ((Border)c.Parent).Padding = new Thickness(16, 12, 16, 12);
-            }
+            // input tweaks change how the mouse and keyboard feel, so they're left for the person to pick on the Tweaks page
+            var open = Tweaks.Open(Tweaks.Bundles[0]).Where(t => t.Category != "Input").ToList();
+            int done = open.Count(t => Tweaks.ApplyOne(t) == null);
+            long freed = Memory.TrimAll();
+            Toast($"Boosted: {done} safe tweak(s) applied, {Hw.Size(Math.Max(0, freed))} of memory freed.");
+            Render();
         }
 
-        private void Tweaks()
+        // ---------- keyboard: Ctrl+K for the command list, Ctrl+1..9 for pages ----------
+        private void Keys(object sender, KeyEventArgs e)
         {
-            Head("Boost settings", "What happens while a game is running. Every change is recorded and undone when you stop playing.");
-            var s = Store.State;
-            var c = Card();
-            c.Children.Add(Toggle("Switch to the fastest power plan", "Ultimate or High performance while you play, then back to yours.", s.BoostPowerPlan, v => s.BoostPowerPlan = v));
-            c.Children.Add(Toggle("Give the game high priority", "Windows hands the game CPU time first. Never Realtime, so mouse and audio stay smooth.", s.BoostPriority, v => s.BoostPriority = v));
-            c.Children.Add(Toggle("Hold the system timer at 0.5 ms", "Smoother frame pacing in a lot of games. Released when the game closes.", s.BoostTimer, v => s.BoostTimer = v));
-            c.Children.Add(Toggle("Use the high performance GPU", "Helps laptops with two graphics chips. Skipped if you already picked one in Windows.", s.BoostGpuPreference, v => s.BoostGpuPreference = v));
-            c.Children.Add(Toggle("Ease background apps", "Browsers, cloud sync and updaters drop to below normal priority. OBS, Discord, Streamify and VR apps are never touched.", s.CalmBackground, v => s.CalmBackground = v));
-            c.Children.Add(Toggle("Free their memory too", "Trims the eased apps' memory when the game starts.", s.TrimOnLaunch, v => s.TrimOnLaunch = v));
-            var n = Card();
-            n.Children.Add(H2("Never touched"));
-            n.Children.Add(Sub("Anti-cheat (BattlEye, Easy Anti-Cheat, Vanguard, FACEIT), Windows system processes, game files and drivers. Lucado Booster only uses the same settings you could change yourself in Windows."));
+            if (Keyboard.Modifiers != ModifierKeys.Control) return;
+            if (e.Key == Key.K) { Palette(); e.Handled = true; return; }
+            int n = e.Key >= Key.D1 && e.Key <= Key.D9 ? e.Key - Key.D1 : -1;
+            if (n >= 0 && n < Pages.Length) { Go(Pages[n].id); e.Handled = true; }
         }
 
-        private List<Junk> _junk;
-        private void Clean()
+        private void Palette()
         {
-            Head("Clean up", "Temp files and shader caches. Everything goes to the Recycle Bin, so you can always get it back.");
-            Page.Children.Add(Row(Btn("Look for junk", (_, _) => { _junk = Cleaner.Find(); Render(); })));
-            if (_junk == null) return;
-            if (_junk.Count == 0) { Card().Children.Add(Sub("Nothing worth cleaning right now.")); return; }
-            var picks = new List<(CheckBox cb, Junk j)>();
-            var c = Card();
-            foreach (var j in _junk)
-            {
-                var cb = new CheckBox { IsChecked = j.Safe, Content = new TextBlock { Text = $"{j.Label} · {Cleaner.Pretty(j.Bytes)}\n{j.Why}" } };
-                picks.Add((cb, j));
-                c.Children.Add(cb);
-            }
-            long total = _junk.Sum(x => x.Bytes);
-            c.Children.Add(Row(Btn($"Clean selected", async (s, _) =>
-            {
-                if (s is Button b) { b.IsEnabled = false; b.Content = "Cleaning…"; }
-                var chosen = picks.Where(p => p.cb.IsChecked == true).Select(p => p.j).ToList();
-                long freed = await System.Threading.Tasks.Task.Run(() => Cleaner.Clean(chosen));
-                Toast($"Moved {Cleaner.Pretty(freed)} to the Recycle Bin. Anything Windows was still using was left alone."); _junk = null; Render();
-            }, true)));
-            c.Children.Insert(0, Sub($"Found {Cleaner.Pretty(total)}."));
+            var actions = new List<(string name, Action run)>();
+            foreach (var p in Pages) actions.Add(("Go to " + p.label.Substring(3).Trim(), () => Go(p.id)));
+            actions.Add(("Boost now", BoostNow));
+            actions.Add(("Free memory", () => Toast($"Freed {Hw.Size(Math.Max(0, Memory.TrimAll()))} of memory.")));
+            actions.Add(("Undo everything Lucado Booster changed", () => { int n = Booster.UndoAll(); Toast($"Put back {n} session change(s)."); }));
+            actions.Add(("Rescan games", () => { Autopilot.Rescan(); Toast($"Found {Autopilot.Library.Count} games."); }));
+            actions.Add(("Flush DNS", () => { Net.FlushDns(); Toast("DNS cache flushed."); }));
+            actions.Add(("Check for updates", async () => await Updater.CheckNow()));
+            actions.Add((Store.State.AutoBoost ? "Turn autopilot off" : "Turn autopilot on", () => { Store.State.AutoBoost = !Store.State.AutoBoost; Store.Save(); UpdateChrome(); }));
+            if (!Native.IsAdmin) actions.Add(("Restart as administrator", Elevation.Restart));
+            foreach (var t in Tweaks.All.Where(t => t.Fits())) actions.Add(((t.Applied ? "Revert: " : "Apply: ") + t.Name, () => { string err = t.Applied ? Tweaks.RevertOne(t) : Tweaks.ApplyOne(t); Toast(err ?? $"Done: {t.Name}"); Render(); }));
+
+            var win = new Window { Owner = this, Width = 560, Height = 440, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Background = B("Panel"), WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, BorderBrush = B("Line"), BorderThickness = new Thickness(1) };
+            var box = new TextBox { Margin = new Thickness(12) };
+            var list = new ListBox { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = B("Text"), Margin = new Thickness(6, 0, 6, 10) };
+            void Fill() { list.Items.Clear(); foreach (var a in actions.Where(a => a.name.Contains(box.Text, StringComparison.OrdinalIgnoreCase)).Take(40)) list.Items.Add(new ListBoxItem { Content = a.name, Tag = a.run, Padding = new Thickness(8, 6, 8, 6), Foreground = B("Text") }); if (list.Items.Count > 0) list.SelectedIndex = 0; }
+            void Run() { if (list.SelectedItem is ListBoxItem i && i.Tag is Action a) { win.Close(); a(); } }
+            box.TextChanged += (_, _) => Fill();
+            box.PreviewKeyDown += (_, e) => { if (e.Key == Key.Down) { list.SelectedIndex = Math.Min(list.Items.Count - 1, list.SelectedIndex + 1); e.Handled = true; } else if (e.Key == Key.Up) { list.SelectedIndex = Math.Max(0, list.SelectedIndex - 1); e.Handled = true; } else if (e.Key == Key.Enter) Run(); else if (e.Key == Key.Escape) win.Close(); };
+            list.MouseDoubleClick += (_, _) => Run();
+            win.Deactivated += (_, _) => { try { win.Close(); } catch { } };
+            var dock = new DockPanel(); DockPanel.SetDock(box, Dock.Top); dock.Children.Add(box); dock.Children.Add(list);
+            win.Content = dock; Fill(); win.Loaded += (_, _) => box.Focus();
+            win.ShowDialog();
         }
 
-        private void History()
-        {
-            Head("History", "Every boosted session, newest first.");
-            var s = Store.State.Sessions;
-            if (s.Count == 0) { Card().Children.Add(Sub("Play something and your sessions show up here.")); return; }
-            var top = s.GroupBy(x => x.Game).Select(g => (g.Key, g.Sum(x => (x.Ended - x.Started).TotalHours))).OrderByDescending(x => x.Item2).Take(5).ToList();
-            var t = Card();
-            t.Children.Add(H2("Most played"));
-            double max = top.Max(x => x.Item2);
-            foreach (var (game, hrs) in top)
-            {
-                t.Children.Add(new TextBlock { Text = $"{game} · {Hours(hrs)}", Margin = new Thickness(0, 6, 0, 2) });
-                t.Children.Add(new Border { Height = 6, CornerRadius = new CornerRadius(3), Background = Brush("Brand"), HorizontalAlignment = HorizontalAlignment.Left, Width = Math.Max(8, 520 * hrs / Math.Max(max, 0.01)) });
-            }
-            foreach (var r in Enumerable.Reverse(s).Take(40))
-            {
-                var c = Card();
-                c.Children.Add(new TextBlock { Text = r.Game, FontWeight = FontWeights.SemiBold, FontSize = 15 });
-                c.Children.Add(Sub($"{r.Started:MMM d, h:mm tt} · {Hours((r.Ended - r.Started).TotalHours)} · CPU {r.AvgCpu}% · peak RAM {r.PeakRamMb:0} MB"));
-                c.Children.Add(Chips(r.Applied));
-            }
-        }
-
-        private void Settings()
-        {
-            Head("Settings", "");
-            var s = Store.State;
-            var c = Card();
-            c.Children.Add(Toggle("Autopilot", "Boost games automatically as they start.", s.AutoBoost, v => { s.AutoBoost = v; UpdatePilot(); }));
-            c.Children.Add(Toggle("Start with Windows", "Sits quietly in the tray so autopilot is always on.", s.StartWithWindows, v => { s.StartWithWindows = v; WinStartup.Apply(v); }));
-            c.Children.Add(Toggle("Update automatically", "Downloads new versions in the background and installs them when you're not playing.", s.AutoUpdate, v => s.AutoUpdate = v));
-            c.Children.Add(Toggle("Clean up once a week", "Clears the safe items in Clean up while you're not playing.", s.AutoCleanWeekly, v => s.AutoCleanWeekly = v));
-            var a = Card();
-            a.Children.Add(H2("About"));
-            a.Children.Add(Sub($"Lucado Booster {Updater.CurrentText} · made by Jacob Lucado"));
-            var upd = Sub(string.IsNullOrEmpty(Updater.LastMessage) ? "" : Updater.LastMessage);
-            a.Children.Add(upd);
-            Action<string> onStatus = m => Dispatcher.BeginInvoke(() => upd.Text = m);
-            Updater.Status += onStatus;
-            upd.Unloaded += (_, _) => Updater.Status -= onStatus;
-            a.Children.Add(Row(Btn("Check for updates", async (_, _) => await Updater.CheckNow())));
-            a.Children.Add(Row(Btn("Follow @twit_user69 on X", (_, _) => Open("https://x.com/intent/follow?screen_name=twit_user69")), Btn("steamvaluechecker.com", (_, _) => Open("https://steamvaluechecker.com"))));
-        }
-
-        // ---------- helpers ----------
-
-        private void AddGame()
-        {
-            var d = new Microsoft.Win32.OpenFileDialog { Filter = "Games (*.exe)|*.exe", Title = "Pick a game" };
-            if (d.ShowDialog(this) != true) return;
-            if (!Store.State.Extra.Contains(d.FileName)) Store.State.Extra.Add(d.FileName);
-            Store.Save(); Autopilot.Rescan(); Render();
-        }
-
-        private static void Open(string url) { try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); } catch { } }
-        private static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
-        private static string Hours(double h) => h < 1 ? $"{h * 60:0} min" : $"{h:0.#} h";
-
-        private void Head(string title, string sub)
-        {
-            Page.Children.Add(new TextBlock { Text = title, Style = (Style)FindResource("H1") });
-            if (!string.IsNullOrEmpty(sub)) Page.Children.Add(new TextBlock { Text = sub, Style = (Style)FindResource("Sub"), Margin = new Thickness(0, 0, 0, 18) });
-        }
-
-        private StackPanel Card()
-        {
-            var inner = new StackPanel();
-            Page.Children.Add(new Border { Style = (Style)FindResource("Card"), Child = inner });
-            return inner;
-        }
-
-        private TextBlock H2(string t) => new() { Text = t, Style = (Style)FindResource("H2") };
-        private TextBlock Sub(string t) => new() { Text = t, Style = (Style)FindResource("Sub") };
-
-        private Border Stat(string big, string label)
-        {
-            var sp = new StackPanel();
-            sp.Children.Add(new TextBlock { Text = big, FontSize = 24, FontWeight = FontWeights.Bold, Foreground = Brush("Accent") });
-            sp.Children.Add(Sub(label));
-            return new Border { Style = (Style)FindResource("Card"), Child = sp, Width = 190, Margin = new Thickness(0, 0, 12, 0) };
-        }
-
-        private WrapPanel Chips(IEnumerable<string> items)
-        {
-            var w = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
-            foreach (var i in items ?? Enumerable.Empty<string>())
-                w.Children.Add(new Border { Background = Brush("Panel2"), BorderBrush = Brush("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(999), Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(0, 0, 6, 6), Child = new TextBlock { Text = i, FontSize = 12 } });
-            return w;
-        }
-
-        private Button Btn(string text, RoutedEventHandler click, bool primary = false)
-        {
-            var b = new Button { Content = text };
-            if (primary) b.Style = (Style)FindResource("Primary");
-            b.Click += click;
-            return b;
-        }
-
-        private static StackPanel Row(params UIElement[] items)
-        {
-            var p = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 14) };
-            foreach (var i in items) p.Children.Add(i);
-            return p;
-        }
-
-        private UIElement Toggle(string title, string desc, bool value, Action<bool> set)
-        {
-            var cb = new CheckBox { IsChecked = value, Margin = new Thickness(0, 8, 0, 8) };
-            var sp = new StackPanel();
-            sp.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold });
-            sp.Children.Add(Sub(desc));
-            cb.Content = sp;
-            cb.Click += (_, _) => { set(cb.IsChecked == true); Store.Save(); };
-            return cb;
-        }
-
-        private void Toast(string msg) => MessageBox.Show(this, msg, "Lucado Booster");
+        private static void Open(string target) { try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch { } }
     }
 }

@@ -25,14 +25,15 @@ namespace LucadoBooster.Core
         private static DateTime _lastScan = DateTime.MinValue;
         private static TimeSpan _lastCpu;
         private static DateTime _lastSample;
-        private static double _cpuSum, _peakRam;
+        private static double _cpuSum, _peakRam, _peakSys, _peakRamPct, _gpuSum;
+        private static readonly List<int> _line = new(), _gline = new();
         private static int _samples;
         private static readonly object Gate = new();
 
         public static void Start()
         {
             // A crash mid-game can leave a power plan or GPU choice behind. Put it back first.
-            if (Store.State.Journal.Any(c => !c.Reverted)) Booster.UndoAll();
+            if (Store.State.Journal.Any(c => !c.Reverted && string.IsNullOrEmpty(c.Group))) Booster.UndoAll();
             // the weekly clean-up counts from the first time the app runs, not from the moment it opens
             if (Store.State.LastAutoClean == DateTime.MinValue) { Store.State.LastAutoClean = DateTime.Now; Store.Save(); }
             Rescan();
@@ -99,7 +100,7 @@ namespace LucadoBooster.Core
         private static void Begin(Process p, Game g)
         {
             Current = g; CurrentProcess = p; CurrentSince = DateTime.Now;
-            _cpuSum = 0; _peakRam = 0; _samples = 0;
+            _cpuSum = 0; _peakRam = 0; _samples = 0; _peakSys = 0; _peakRamPct = 0; _gpuSum = 0; _line.Clear(); _gline.Clear();
             try { _lastCpu = p.TotalProcessorTime; } catch { _lastCpu = TimeSpan.Zero; }
             _lastSample = DateTime.Now;
             _booster = new Booster();
@@ -116,8 +117,20 @@ namespace LucadoBooster.Core
                 if (wall > 0) { _cpuSum += (cpu - _lastCpu).TotalMilliseconds / wall / Environment.ProcessorCount * 100; _samples++; }
                 _lastCpu = cpu; _lastSample = DateTime.Now;
                 _peakRam = Math.Max(_peakRam, CurrentProcess.WorkingSet64 / 1048576.0);
+                // the black box: the whole PC's load, for the chart on the Sessions page
+                _line.Add((int)Live.Cpu); _gline.Add((int)Live.Gpu); _gpuSum += Live.Gpu;
+                _peakSys = Math.Max(_peakSys, Live.Cpu); _peakRamPct = Math.Max(_peakRamPct, Live.Ram);
             }
             catch { }
+        }
+
+        /// <summary>Long sessions are boiled down to at most 400 points by averaging neighbors, so the file stays small.</summary>
+        private static List<int> Squeeze(List<int> src)
+        {
+            if (src.Count <= 400) return new List<int>(src);
+            var o = new List<int>(400); double step = src.Count / 400.0;
+            for (int i = 0; i < 400; i++) { int a = (int)(i * step), b = Math.Max(a + 1, (int)((i + 1) * step)); o.Add((int)src.Skip(a).Take(b - a).Average()); }
+            return o;
         }
 
         private static void End()
@@ -127,7 +140,9 @@ namespace LucadoBooster.Core
             {
                 Game = Current.Name, Started = CurrentSince, Ended = DateTime.Now,
                 AvgCpu = _samples > 0 ? Math.Round(_cpuSum / _samples, 1) : 0, PeakRamMb = Math.Round(_peakRam),
-                Calmed = _booster?.CalmedCount ?? 0, Applied = new List<string>(_booster?.Applied ?? new List<string>())
+                Calmed = _booster?.CalmedCount ?? 0, Applied = new List<string>(_booster?.Applied ?? new List<string>()),
+                Folder = Current.Folder, Timeline = Squeeze(_line), GpuLine = Squeeze(_gline), PeakCpu = Math.Round(_peakSys), PeakRamPct = Math.Round(_peakRamPct),
+                AvgGpu = _samples > 0 ? Math.Round(_gpuSum / _samples) : 0, Processes = (int)Live.Procs, Demoted = Balancer.Demoted
             };
             _booster?.Revert();
             if (report.Ended - report.Started > TimeSpan.FromSeconds(30)) Store.State.Sessions.Add(report);
