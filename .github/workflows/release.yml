@@ -21,6 +21,8 @@ jobs:
           $v = "${{ inputs.tag }}".TrimStart('v')
           dotnet publish LucadoBooster/LucadoBooster.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=$v -o out
           Compress-Archive -Path out/LucadoBooster.exe -DestinationPath LucadoBooster-${{ inputs.tag }}-win64.zip
+          Copy-Item out/LucadoBooster.exe LucadoBooster.exe
+          (Get-FileHash LucadoBooster.exe -Algorithm SHA256).Hash.ToLower() | Out-File -Encoding ascii -NoNewline LucadoBooster.exe.sha256
       - name: Notes
         shell: pwsh
         run: |
@@ -31,4 +33,15 @@ jobs:
           tag_name: ${{ inputs.tag }}
           name: Lucado Booster ${{ inputs.tag }}
           body_path: notes.md
-          files: LucadoBooster-${{ inputs.tag }}-win64.zip
+          files: |
+            LucadoBooster-${{ inputs.tag }}-win64.zip
+            LucadoBooster.exe
+            LucadoBooster.exe.sha256
+      - name: Tell the site
+        shell: pwsh
+        run: |
+          # the app checks for updates on steamvaluechecker.com, so nudge it to look at this release now
+          foreach ($i in 1..5) {
+            try { $r = Invoke-RestMethod -Method Post -Uri "https://steamvaluechecker.com/booster/release-published" -TimeoutSec 20; Write-Host "Site sees $($r.version)"; if ("v$($r.version)" -eq "${{ inputs.tag }}") { break } } catch { Write-Host "Ping failed: $_" }
+            Start-Sleep -Seconds 20
+          }

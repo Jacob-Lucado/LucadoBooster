@@ -134,6 +134,7 @@ namespace LucadoBooster.Core
             Store.Save();
             CurrentProcess?.Dispose();
             Current = null; CurrentProcess = null; _booster = null;
+            Updater.GameEnded();
         }
     }
 }

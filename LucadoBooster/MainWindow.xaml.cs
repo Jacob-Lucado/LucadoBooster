@@ -191,10 +191,17 @@ namespace LucadoBooster
             var c = Card();
             c.Children.Add(Toggle("Autopilot", "Boost games automatically as they start.", s.AutoBoost, v => { s.AutoBoost = v; UpdatePilot(); }));
             c.Children.Add(Toggle("Start with Windows", "Sits quietly in the tray so autopilot is always on.", s.StartWithWindows, v => { s.StartWithWindows = v; WinStartup.Apply(v); }));
+            c.Children.Add(Toggle("Update automatically", "Downloads new versions in the background and installs them when you're not playing.", s.AutoUpdate, v => s.AutoUpdate = v));
             c.Children.Add(Toggle("Clean up once a week", "Clears the safe items in Clean up while you're not playing.", s.AutoCleanWeekly, v => s.AutoCleanWeekly = v));
             var a = Card();
             a.Children.Add(H2("About"));
-            a.Children.Add(Sub("Lucado Booster · made by Jacob Lucado"));
+            a.Children.Add(Sub($"Lucado Booster {Updater.CurrentText} · made by Jacob Lucado"));
+            var upd = Sub(string.IsNullOrEmpty(Updater.LastMessage) ? "" : Updater.LastMessage);
+            a.Children.Add(upd);
+            Action<string> onStatus = m => Dispatcher.BeginInvoke(() => upd.Text = m);
+            Updater.Status += onStatus;
+            upd.Unloaded += (_, _) => Updater.Status -= onStatus;
+            a.Children.Add(Row(Btn("Check for updates", async (_, _) => await Updater.CheckNow())));
             a.Children.Add(Row(Btn("Follow @twit_user69 on X", (_, _) => Open("https://x.com/intent/follow?screen_name=twit_user69")), Btn("steamvaluechecker.com", (_, _) => Open("https://steamvaluechecker.com"))));
         }
 

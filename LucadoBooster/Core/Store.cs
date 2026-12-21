@@ -18,6 +18,7 @@ namespace LucadoBooster.Core
         public bool CalmBackground { get; set; } = true;
         public bool TrimOnLaunch { get; set; } = true;
         public bool AutoCleanWeekly { get; set; } = true;
+        public bool AutoUpdate { get; set; } = true;
         public DateTime LastAutoClean { get; set; } = DateTime.MinValue;
         /// <summary>Games the user turned auto-boost off for, by exe path.</summary>
         public HashSet<string> Skipped { get; set; } = new(StringComparer.OrdinalIgnoreCase);

@@ -16,12 +16,17 @@ namespace LucadoBooster
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+            // after an update, the old copy may still be closing: give it a moment before claiming the single-copy lock
+            int wi = Array.IndexOf(e.Args, "--wait");
+            if (wi >= 0 && wi + 1 < e.Args.Length && int.TryParse(e.Args[wi + 1], out int oldPid))
+                try { System.Diagnostics.Process.GetProcessById(oldPid).WaitForExit(15000); } catch { /* already gone */ }
             _single = new Mutex(true, "LucadoBooster.Single", out bool first);
             if (!first) { Shutdown(); return; } // one copy at a time; the tray icon brings it back
 
             Store.Load();
             WinStartup.Apply(Store.State.StartWithWindows);
             Autopilot.Start();
+            Updater.Start();
 
             _tray = new Forms.NotifyIcon { Text = "Lucado Booster", Visible = true, Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath) };
             var menu = new Forms.ContextMenuStrip();
@@ -34,6 +39,8 @@ namespace LucadoBooster
             {
                 if (Autopilot.Current != null) _tray.ShowBalloonTip(3000, "Boosted", $"{Autopilot.Current.Name}: {string.Join(", ", Autopilot.CurrentApplied)}", Forms.ToolTipIcon.None);
             });
+
+            if (e.Args.Contains("--updated")) _tray.ShowBalloonTip(4000, "Lucado Booster updated", $"You're on version {Updater.CurrentText}.", Forms.ToolTipIcon.None);
 
             bool tray = e.Args.Contains("--tray") || Store.State.StartMinimized && e.Args.Contains("--tray");
             if (!tray) ShowWindow();
