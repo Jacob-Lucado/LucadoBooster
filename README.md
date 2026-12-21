@@ -21,3 +21,7 @@ A set-it-and-forget-it game booster for Windows. Start a game and it's boosted. 
 Run it as administrator for the tweaks and driver installs. Everything else works without it.
 
 Made by Jacob Lucado.
+## On a Mac
+
+Lucado Booster also runs on macOS 12 or newer (Apple Silicon and Intel). The Mac version has a live monitor (CPU, memory, storage, battery and the busiest apps), an app closer to free things up before you play, a keep-awake switch, cleanup for caches, logs and old installers, latency and speed tests, and one-click fixes (free up memory, flush DNS, turn off Low Power Mode). The Windows tuning, drivers and Autopilot stay Windows-only, since macOS doesn't let apps change those. Download it from steamvaluechecker.com/booster, drag it into Applications, and the first time right-click it and choose Open.
+
