@@ -20,7 +20,7 @@ namespace LucadoBooster
         public static TextBlock H2(string t) => T(t, 16, "Text", FontWeights.SemiBold, new Thickness(0, 0, 0, 8));
         public static TextBlock Sub(string t) => T(t, 13, "Muted");
         public static TextBlock Mono(string t, double size = 12, string brush = "Text") { var x = T(t, size, brush); x.FontFamily = new FontFamily("Cascadia Mono, Consolas"); return x; }
-        public static TextBlock Label(string t) => T(t.ToUpperInvariant(), 10.5, "Muted", FontWeights.Bold, new Thickness(0, 0, 0, 4));
+        public static TextBlock Label(string t) => T(t, 13, "Muted", FontWeights.SemiBold, new Thickness(0, 0, 0, 4));
 
         public static Border Card(UIElement child, Thickness? margin = null, double pad = 18) => new()
         {
@@ -29,7 +29,7 @@ namespace LucadoBooster
         };
 
         public static StackPanel Stack(params UIElement[] kids) { var s = new StackPanel(); foreach (var k in kids) if (k != null) s.Children.Add(k); return s; }
-        public static StackPanel Row(params UIElement[] kids) { var s = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) }; foreach (var k in kids) if (k != null) s.Children.Add(k); return s; }
+        public static WrapPanel Row(params UIElement[] kids) { var s = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) }; foreach (var k in kids) if (k != null) s.Children.Add(k); return s; }
         public static WrapPanel Wrap(params UIElement[] kids) { var s = new WrapPanel(); foreach (var k in kids) if (k != null) s.Children.Add(k); return s; }
 
         public static Button Btn(string text, Action click, bool primary = false, bool small = false)
@@ -45,7 +45,7 @@ namespace LucadoBooster
         public static Border Tag(string text, string brush = "Accent") => new()
         {
             BorderBrush = B(brush), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 1, 6, 1), Margin = new Thickness(6, 0, 0, 0),
-            VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = text.ToUpperInvariant(), FontSize = 9.5, FontWeight = FontWeights.Bold, Foreground = B(brush) }
+            VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = text, FontSize = 11, FontWeight = FontWeights.Bold, Foreground = B(brush) }
         };
 
         public static Border Chip(string text) => new()
@@ -173,7 +173,7 @@ namespace LucadoBooster
             var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
             var num = new FormattedText($"{v:0}", System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), w * 0.24, Ui.B("Text"), dpi);
             dc.DrawText(num, new Point(c.X - num.Width / 2, c.Y - num.Height / 2 - 4));
-            var cap = new FormattedText(Caption.ToUpperInvariant(), System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 9.5, Ui.B("Muted"), dpi);
+            var cap = new FormattedText(Caption, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 11, Ui.B("Muted"), dpi);
             dc.DrawText(cap, new Point(c.X - cap.Width / 2, c.Y + num.Height / 2 - 2));
         }
     }

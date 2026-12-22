@@ -37,7 +37,7 @@ namespace LucadoBooster
             foreach (var b in Tweaks.Bundles)
             {
                 var openNow = Tweaks.Open(b); int fitsB = fits.Count(t => b.Pick(t)), onB = fits.Count(t => b.Pick(t) && t.Applied), blocked = fits.Count(t => b.Pick(t) && t.Locked && !t.Applied);
-                var s = Stack(T(b.Name, 15, "Text", FontWeights.Bold), b.Name == suggested ? T("SUGGESTED", 10, "Good", FontWeights.Bold) : null,
+                var s = Stack(T(b.Name, 15, "Text", FontWeights.Bold), b.Name == suggested ? T("Suggested", 11.5, "Good", FontWeights.Bold) : null,
                     Mono($"{openNow.Count} to apply · {onB} on · {blocked} locked", 11, "Accent"), Sub(b.Blurb),
                     Row(Btn(openNow.Count == 0 ? "All set" : $"Apply {openNow.Count}", () => { int n = openNow.Count(t => Tweaks.ApplyOne(t) == null); Toast($"{b.Name}: applied {n}."); Render(); }, b.Name == suggested, true)));
                 var c = Card(s, new Thickness(0, 0, 12, 12), 14); c.Width = 236;
@@ -57,14 +57,14 @@ namespace LucadoBooster
                     var items = fits.Where(t => t.Category == cat && (_twFind.Length == 0 || t.Name.Contains(_twFind, StringComparison.OrdinalIgnoreCase) || t.Id.Contains(_twFind) || t.Why.Contains(_twFind, StringComparison.OrdinalIgnoreCase)))
                         .Where(t => _twShow == "all" || (_twShow == "on" && t.Applied) || (_twShow == "off" && !t.Applied && !t.Locked) || (_twShow == "locked" && t.Locked && !t.Applied)).ToList();
                     if (items.Count == 0) continue;
-                    listHost.Children.Add(T($"{cat.ToUpperInvariant()}  ·  {items.Count(t => t.Applied)} of {items.Count} on", 11.5, "Muted", FontWeights.Bold, new Thickness(0, 14, 0, 6)));
+                    listHost.Children.Add(T($"{cat}  ·  {items.Count(t => t.Applied)} of {items.Count} on", 14, "Text", FontWeights.Bold, new Thickness(0, 14, 0, 6)));
                     foreach (var t in items)
                     {
                         bool applied = t.Applied;
                         var d = new DockPanel();
                         var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                        if (applied) { right.Children.Add(T("APPLIED", 11, "Good", FontWeights.Bold, new Thickness(0, 4, 10, 0))); right.Children.Add(Btn("Revert", () => { Toast(Tweaks.RevertOne(t) ?? $"Reverted: {t.Name}"); Render(); }, false, true)); }
-                        else if (t.Locked) right.Children.Add(T("LOCKED · ADMIN", 11, "Warn", FontWeights.Bold, new Thickness(0, 4, 10, 0)));
+                        if (applied) { right.Children.Add(T("Applied", 12, "Good", FontWeights.Bold, new Thickness(0, 4, 10, 0))); right.Children.Add(Btn("Revert", () => { Toast(Tweaks.RevertOne(t) ?? $"Reverted: {t.Name}"); Render(); }, false, true)); }
+                        else if (t.Locked) right.Children.Add(T("Needs administrator", 12, "Warn", FontWeights.Bold, new Thickness(0, 4, 10, 0)));
                         else right.Children.Add(Btn("Apply", () => { string e = Tweaks.ApplyOne(t); Toast(e ?? $"Applied: {t.Name}{(t.Restart ? ". Takes effect after a restart." : "")}"); Render(); }, true, true));
                         right.Children.Add(Btn(_twWhy.Contains(t.Id) ? "Hide" : "Why", () => { if (!_twWhy.Add(t.Id)) _twWhy.Remove(t.Id); Rebuild(); }, false, true));
                         DockPanel.SetDock(right, Dock.Right); d.Children.Add(right);
@@ -91,7 +91,7 @@ namespace LucadoBooster
             if (Autopilot.Library.Count == 0) { Add(Card(Sub("No games found yet. Install one through a launcher and scan again, or use “Add a game…” to pick an .exe."))); return; }
             foreach (var grp in Autopilot.Library.GroupBy(g => g.Source).OrderByDescending(g => g.Count()))
             {
-                Add(T($"{grp.Key.ToUpperInvariant()} · {grp.Count()}", 11.5, "Muted", FontWeights.Bold, new Thickness(0, 10, 0, 6)));
+                Add(T($"{grp.Key} · {grp.Count()}", 14, "Text", FontWeights.Bold, new Thickness(0, 10, 0, 6)));
                 foreach (var g in grp.OrderBy(x => x.Name))
                 {
                     var st = Store.State; bool skip = st.Skipped.Contains(g.Folder); bool custom = st.Profiles.ContainsKey(g.Folder);

@@ -39,6 +39,8 @@ namespace LucadoBooster
         public MainWindow()
         {
             InitializeComponent();
+            // open no bigger than the screen it's on
+            Width = Math.Min(Width, SystemParameters.WorkArea.Width - 24); Height = Math.Min(Height, SystemParameters.WorkArea.Height - 24);
             Ver.Text = "v" + Updater.CurrentText; SVer.Text = "v" + Updater.CurrentText;
             Machine.Text = $"{(Hw.IsLaptop ? "Laptop" : "Desktop")} · {Hw.Cpu} · {Hw.Gpu}";
             TopSpark.Child = _topSpark;

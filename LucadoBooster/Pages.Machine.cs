@@ -75,7 +75,7 @@ namespace LucadoBooster
                 empty.Margin = new Thickness(0, 0, 8, 0); DockPanel.SetDock(empty, Dock.Right); head2.Children.Add(refresh); head2.Children.Add(empty);
             }
             else head2.Children.Add(refresh);
-            head2.Children.Add(T("SAFE CLEANUP  ·  RECYCLE BIN, ALWAYS", 11.5, "Muted", FontWeights.Bold, new Thickness(0, 6, 0, 0)));
+            head2.Children.Add(T("Safe cleanup, always through the Recycle Bin", 14, "Text", FontWeights.Bold, new Thickness(0, 6, 0, 0)));
             Add(head2); Add(new Border { Height = 8 });
             _junk ??= Cleaner.Find();
             foreach (var j in _junk)
@@ -84,7 +84,7 @@ namespace LucadoBooster
                 var acts = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
                 bool can = j.Bytes > 0 && (!j.Admin || Native.IsAdmin);
                 if (can) acts.Children.Add(Btn("Clean", async () => { long f = await Task.Run(() => Cleaner.Clean(new[] { j })); Toast($"{j.Label}: moved {Cleaner.Pretty(f)} to the Recycle Bin. Files in use were left alone."); _junk = null; Render(); }, false, true));
-                else if (j.Admin && !Native.IsAdmin && j.Bytes > 0) acts.Children.Add(T("ADMIN", 11, "Warn", FontWeights.Bold, new Thickness(0, 4, 8, 0)));
+                else if (j.Admin && !Native.IsAdmin && j.Bytes > 0) acts.Children.Add(T("Needs administrator", 12, "Warn", FontWeights.Bold, new Thickness(0, 4, 8, 0)));
                 acts.Children.Add(Btn("Show", () => Open(j.Path), false, true));
                 DockPanel.SetDock(acts, Dock.Right); d.Children.Add(acts);
                 var title = new WrapPanel(); title.Children.Add(T(j.Label, 14, "Text", FontWeights.SemiBold)); title.Children.Add(Tag(Cleaner.Pretty(j.Bytes), j.Bytes > 500L << 20 ? "Warn" : "Muted"));
