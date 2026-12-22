@@ -14,17 +14,17 @@
                             <TextBlock Text="Lucado Booster" FontSize="17" FontWeight="Bold" Foreground="{StaticResource Brand}" />
                             <TextBlock x:Name="Ver" Text="" FontSize="11" Foreground="{StaticResource Muted}" Margin="8,4,0,0" />
                         </StackPanel>
-                        <TextBlock x:Name="Machine" Text="" FontSize="11.5" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" MaxWidth="420" />
+                        <TextBlock x:Name="Machine" Text="" FontSize="11.5" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" MaxWidth="330" />
                     </StackPanel>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="PaletteBtn" Content="Ctrl K" Padding="8,3" FontSize="11" Margin="0,0,14,0" />
                     <Border x:Name="TopSpark" Width="110" Height="30" Margin="0,0,16,0" />
                     <StackPanel Margin="0,0,16,0"><TextBlock Text="Clock" FontSize="11" Foreground="{StaticResource Muted}" FontWeight="Bold" /><TextBlock x:Name="TClock" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="13" /></StackPanel>
-                    <StackPanel Margin="0,0,16,0"><TextBlock Text="CPU" FontSize="9.5" Foreground="{StaticResource Muted}" FontWeight="Bold" /><TextBlock x:Name="TCpu" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="13" /></StackPanel>
-                    <StackPanel Margin="0,0,16,0"><TextBlock Text="GPU" FontSize="9.5" Foreground="{StaticResource Muted}" FontWeight="Bold" /><TextBlock x:Name="TGpu" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="13" /></StackPanel>
-                    <StackPanel Margin="0,0,16,0"><TextBlock Text="RAM" FontSize="9.5" Foreground="{StaticResource Muted}" FontWeight="Bold" /><TextBlock x:Name="TRam" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="13" /></StackPanel>
-                    <StackPanel Margin="0,0,16,0"><TextBlock Text="Timer" FontSize="9.5" Foreground="{StaticResource Muted}" FontWeight="Bold" /><TextBlock x:Name="TTimer" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="13" /></StackPanel>
+                    <StackPanel Margin="0,0,16,0"><TextBlock Text="CPU" FontSize="11" Foreground="{StaticResource Muted}" FontWeight="Bold" /><TextBlock x:Name="TCpu" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="13" /></StackPanel>
+                    <StackPanel Margin="0,0,16,0"><TextBlock Text="GPU" FontSize="11" Foreground="{StaticResource Muted}" FontWeight="Bold" /><TextBlock x:Name="TGpu" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="13" /></StackPanel>
+                    <StackPanel Margin="0,0,16,0"><TextBlock Text="RAM" FontSize="11" Foreground="{StaticResource Muted}" FontWeight="Bold" /><TextBlock x:Name="TRam" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="13" /></StackPanel>
+                    <StackPanel Margin="0,0,16,0"><TextBlock Text="Timer" FontSize="11" Foreground="{StaticResource Muted}" FontWeight="Bold" /><TextBlock x:Name="TTimer" Text="-" FontFamily="Cascadia Mono, Consolas" FontSize="13" /></StackPanel>
                     <Border x:Name="AdminBadge" BorderThickness="1" CornerRadius="6" Padding="8,3" Margin="0,0,8,0" VerticalAlignment="Center"><TextBlock x:Name="AdminText" FontSize="10.5" FontWeight="Bold" /></Border>
                     <Button x:Name="ElevateBtn" Content="Run as admin" Padding="10,4" FontSize="11.5" Margin="0" />
                 </StackPanel>

@@ -37,7 +37,7 @@ namespace LucadoBooster.Mac
 
             var side = new StackPanel { Spacing = 4, Margin = new Thickness(14, 18) };
             Bitmap logo = null; try { logo = new Bitmap(typeof(MainWindow).Assembly.GetManifestResourceStream("icon.png")!); } catch { }
-            var brand = Ui.Row(new Image { Width = 34, Height = 34, Source = logo }, Ui.Stack(0, new TextBlock { Text = "Lucado", FontSize = 18, FontWeight = FontWeight.Bold, Foreground = Ui.Text }, new TextBlock { Text = "BOOSTER", FontSize = 11, FontWeight = FontWeight.Bold, Foreground = Ui.Accent, LetterSpacing = 2 }));
+            var brand = Ui.Row(new Image { Width = 34, Height = 34, Source = logo }, Ui.Stack(0, new TextBlock { Text = "Lucado", FontSize = 18, FontWeight = FontWeight.Bold, Foreground = Ui.Text }, new TextBlock { Text = "Booster", FontSize = 13, FontWeight = FontWeight.SemiBold, Foreground = Ui.Accent }));
             brand.Margin = new Thickness(4, 0, 0, 18);
             side.Children.Add(brand);
             AddNav(side, "◉  Monitor", Monitor);
@@ -72,10 +72,19 @@ namespace LucadoBooster.Mac
             DispatcherTimer.Run(() => { _ = CheckUpdatesAsync(); return true; }, TimeSpan.FromHours(6));
         }
 
+        // the icons are different widths, so each sits in a fixed column to keep the names lined up
+        private static Control NavLabel(string label)
+        {
+            var parts = label.Split("  ", 2);
+            var icon = new TextBlock { Text = parts[0], Width = 22, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var name = new TextBlock { Text = parts[^1], Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            return new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, name } };
+        }
+
         private void AddNav(StackPanel side, string label, Func<Control> make)
         {
             int i = _nav.Count;
-            var b = new Button { Content = label, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 9), CornerRadius = new CornerRadius(9), Background = Brushes.Transparent, Foreground = Ui.Muted, BorderThickness = new Thickness(0), FontSize = 14 };
+            var b = new Button { Content = NavLabel(label), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 9), CornerRadius = new CornerRadius(9), Background = Brushes.Transparent, Foreground = Ui.Muted, BorderThickness = new Thickness(0), FontSize = 14 };
             b.Click += (_, _) => Show(i);
             _nav.Add((b, make));
             side.Children.Add(b);
@@ -93,8 +102,8 @@ namespace LucadoBooster.Mac
         {
             var value = new TextBlock { FontSize = 30, FontWeight = FontWeight.Bold, Foreground = Ui.Text, Text = "…" };
             var sub = Ui.P("", Ui.Muted, 12);
-            var bar = new ProgressBar { Minimum = 0, Maximum = 100, Height = 6, Foreground = color, Background = Ui.Track, CornerRadius = new CornerRadius(3) };
-            var card = Ui.Card(Ui.Stack(6, Ui.P(label.ToUpperInvariant(), Ui.Muted, 11), value, bar, sub));
+            var bar = new ProgressBar { Minimum = 0, Maximum = 100, Height = 6, MinWidth = 0, Foreground = color, Background = Ui.Track, CornerRadius = new CornerRadius(3) };
+            var card = Ui.Card(Ui.Stack(6, Ui.P(label, Ui.Muted, 13), value, bar, sub));
             card.Margin = new Thickness(0, 0, 12, 12);
             return (card, (pct, text) => { value.Text = pct < 0 ? "—" : $"{pct:0}%"; bar.Value = Math.Max(0, pct); sub.Text = text; bar.Foreground = pct >= 90 ? Ui.Bad : pct >= 75 ? Ui.Warn : color; });
         }
@@ -356,7 +365,7 @@ bool sureTrash = false;
             };
 
             var speedBtn = Ui.Btn("Run speed test", true);
-            var bar = new ProgressBar { Minimum = 0, Maximum = 1, Height = 6, Foreground = Ui.Accent, Background = Ui.Track, CornerRadius = new CornerRadius(3) };
+            var bar = new ProgressBar { Minimum = 0, Maximum = 1, Height = 6, MinWidth = 0, Foreground = Ui.Accent, Background = Ui.Track, CornerRadius = new CornerRadius(3) };
             var speedMsg = Ui.P("Measures download, upload and lag under load against Cloudflare's speed servers. Takes about 20 seconds.");
             var results = Ui.P("", Ui.Text, 15);
             speedBtn.Click += async (_, _) =>

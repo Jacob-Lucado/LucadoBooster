@@ -24,9 +24,9 @@ namespace LucadoBooster
 
         private static readonly (string id, string label, string section)[] Pages =
         {
-            ("home", "⌂  Dashboard", "MONITOR"), ("pilot", "⚡  Autopilot", "MONITOR"), ("procs", "≡  Processes", "MONITOR"), ("sessions", "∿  Sessions", "MONITOR"), ("bench", "▮  Benchmark", "MONITOR"), ("net", "◎  Network", "MONITOR"),
-            ("tweaks", "⚙  Tweaks", "TUNE"), ("games", "🎮  Games", "TUNE"), ("startup", "⏻  Startup apps", "TUNE"),
-            ("storage", "▤  Storage", "MACHINE"), ("drivers", "⬆  Drivers", "MACHINE"), ("journal", "↺  Changes", "MACHINE"), ("system", "▣  System", "MACHINE"), ("settings", "☰  Settings", "MACHINE")
+            ("home", "⌂  Dashboard", "Monitor"), ("pilot", "⚡  Autopilot", "Monitor"), ("procs", "≡  Processes", "Monitor"), ("sessions", "∿  Sessions", "Monitor"), ("bench", "▮  Benchmark", "Monitor"), ("net", "◎  Network", "Monitor"),
+            ("tweaks", "⚙  Tweaks", "Tune"), ("games", "🎮  Games", "Tune"), ("startup", "⏻  Startup apps", "Tune"),
+            ("storage", "▤  Storage", "Machine"), ("drivers", "⬆  Drivers", "Machine"), ("journal", "↺  Changes", "Machine"), ("system", "▣  System", "Machine"), ("settings", "☰  Settings", "Machine")
         };
 
         // power modes, slowest to fastest, by Windows' plan ids
@@ -44,9 +44,11 @@ namespace LucadoBooster
             Ver.Text = "v" + Updater.CurrentText; SVer.Text = "v" + Updater.CurrentText;
             Machine.Text = $"{(Hw.IsLaptop ? "Laptop" : "Desktop")} · {Hw.Cpu} · {Hw.Gpu}";
             TopSpark.Child = _topSpark;
+            // on a narrow window the little graph and the shortcut hint make way for the numbers
+            SizeChanged += (_, e) => { var v = e.NewSize.Width < 1140 ? Visibility.Collapsed : Visibility.Visible; TopSpark.Visibility = v; PaletteBtn.Visibility = v; };
             BuildNav();
             AdminBadge.BorderBrush = Native.IsAdmin ? B("Good") : B("Warn");
-            AdminText.Text = Native.IsAdmin ? "ADMINISTRATOR" : "STANDARD USER"; AdminText.Foreground = AdminBadge.BorderBrush;
+            AdminText.Text = Native.IsAdmin ? "Administrator" : "Standard user"; AdminText.Foreground = AdminBadge.BorderBrush;
             ElevateBtn.Visibility = Native.IsAdmin ? Visibility.Collapsed : Visibility.Visible;
             ElevateBtn.Click += (_, _) => Elevation.Restart();
             PaletteBtn.Click += (_, _) => Palette();
@@ -72,7 +74,11 @@ namespace LucadoBooster
                 var r = new RadioButton { Style = S("Nav"), GroupName = "nav", Tag = id, IsChecked = id == _page };
                 var d = new DockPanel();
                 var badge = new TextBlock { FontSize = 11, Foreground = B("Muted"), VerticalAlignment = VerticalAlignment.Center };
-                DockPanel.SetDock(badge, Dock.Right); d.Children.Add(badge); d.Children.Add(new TextBlock { Text = label });
+                DockPanel.SetDock(badge, Dock.Right); d.Children.Add(badge);
+                // the icons are different widths, so each gets a fixed column to keep the names lined up
+                var parts = label.Split("  ", 2);
+                var ico = new TextBlock { Text = parts[0], Width = 20, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 0, 9, 0) };
+                DockPanel.SetDock(ico, Dock.Left); d.Children.Add(ico); d.Children.Add(new TextBlock { Text = parts[^1] });
                 r.Content = d; r.Checked += (_, _) => Go(id);
                 Nav.Children.Add(r); _navButtons[id] = r;
             }
@@ -133,8 +139,8 @@ namespace LucadoBooster
             if (!Store.State.AutoBoost) { PilotState.Text = "Autopilot off"; PilotState.Foreground = B("Muted"); PilotSub.Text = "Turn it on in Autopilot"; }
             else if (Autopilot.Current != null) { PilotState.Text = "Boosting"; PilotState.Foreground = B("Good"); PilotSub.Text = $"{Autopilot.Current.Name} · {DateTime.Now - Autopilot.CurrentSince:h\\:mm\\:ss}"; }
             else { PilotState.Text = "Autopilot on"; PilotState.Foreground = B("Good"); PilotSub.Text = $"Watching {Autopilot.Library.Count} games · {Live.Procs:0} processes"; }
-            SPilot.Text = Store.State.AutoBoost ? "AUTOPILOT ON" : "AUTOPILOT OFF";
-            SUndo.Text = $"{Store.State.Journal.Count(c => !c.Reverted)} UNDO POINTS";
+            SPilot.Text = Store.State.AutoBoost ? "Autopilot on" : "Autopilot off";
+            SUndo.Text = $"{Store.State.Journal.Count(c => !c.Reverted)} undo points";
         }
 
         // ---------- power mode ----------
