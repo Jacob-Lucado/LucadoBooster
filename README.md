@@ -9,11 +9,14 @@ A set-it-and-forget-it game booster for Windows. Start a game and it's boosted. 
 - **Boosts games by itself.** Autopilot finds your Steam, Epic, GOG, Xbox, Riot and Ubisoft games and boosts them the second they open: the top power plan, high priority, your fast cores, the high performance GPU and a tighter timer.
 - **Puts it all back.** When the game closes everything goes back the way it was, even after a crash. Every change is written down in the Journal so it can be undone.
 - **Tames background apps.** Eases browsers, cloud sync and updaters while you play and keeps the window you're using snappy. OBS, Discord and Streamify are left alone.
-- **40+ Windows tweaks** in one-click bundles (Game Mode, mouse acceleration, power throttling, Game Bar captures and more). Each says what it does and undoes cleanly.
+- **50+ Windows tweaks** in one-click bundles (Game Mode, mouse acceleration, power throttling, Game Bar captures and more). Each says what it does and undoes cleanly.
 - **Per-game profiles:** priority, cores, fullscreen optimizations, notifications, GPU and more, set separately for each game.
-- **Session reports:** a CPU, GPU and RAM timeline for every session, with the peaks and what was running.
+- **Session reports:** a CPU, GPU and RAM timeline for every session, with the peaks, what was running, and the frame rate (average, 1% low and 0.1% low).
+- **Overlay:** frame rate, frame graph, CPU, GPU, memory, ping and clock over your game, plus a crosshair you can design. Nothing is injected into the game.
+- **Makes room:** closes the programs you pick before a game and opens them again after, pauses Windows services while you play, and clears cached memory when it runs low.
+- **Shortcut keys** for the overlay, crosshair, freeing memory and autopilot.
 - **Benchmarks:** CPU, memory and disk, then again with the boost on, to see the difference on your own PC.
-- **Network:** ping, jitter and packet loss to game services, the fastest DNS where you live, and a download and upload speed test.
+- **Network:** ping, jitter and packet loss to game services, the fastest DNS where you live, a live ping graph, and a download and upload speed test.
 - **Drivers:** checks for graphics, audio, network and controller driver updates and installs the ones you pick, with a restore point first.
 - **Cleanup and storage:** temp files and shader caches to the Recycle Bin, duplicates and big old files, and what starts with Windows.
 - **Lives in the tray**, starts with Windows and updates itself.
