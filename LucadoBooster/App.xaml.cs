@@ -22,7 +22,10 @@ namespace LucadoBooster
             if (wi >= 0 && wi + 1 < e.Args.Length && int.TryParse(e.Args[wi + 1], out int oldPid))
                 try { System.Diagnostics.Process.GetProcessById(oldPid).WaitForExit(15000); } catch { /* already gone */ }
             _single = new Mutex(true, "LucadoBooster.Single", out bool first);
-            if (!first) { Shutdown(); return; } // one copy at a time; the tray icon brings it back
+            // one copy at a time: opening it again brings the running one to the front
+            var wake = new EventWaitHandle(false, EventResetMode.AutoReset, "LucadoBooster.Show");
+            if (!first) { if (!e.Args.Contains("--tray")) wake.Set(); Shutdown(); return; }
+            new Thread(() => { while (true) { wake.WaitOne(); Dispatcher.BeginInvoke(ShowWindow); } }) { IsBackground = true }.Start();
 
             Store.Load();
             Hw.Read();
@@ -33,6 +36,7 @@ namespace LucadoBooster
             Autopilot.Start();
             Updater.Start();
             Balancer.Start();
+            Overlays.Start();
 
             _tray = new Forms.NotifyIcon { Text = "Lucado Booster", Visible = true, Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath) };
             var menu = new Forms.ContextMenuStrip();
@@ -51,6 +55,9 @@ namespace LucadoBooster
 
             bool tray = e.Args.Contains("--tray") || Store.State.StartMinimized && e.Args.Contains("--tray");
             if (!tray) ShowWindow();
+
+            int shots = Array.IndexOf(e.Args, "--shots"); // for testing: a picture of every page, then quit
+            if (shots >= 0 && shots + 1 < e.Args.Length) _ = _window.Shots(e.Args[shots + 1], Quit);
         }
 
         public void ShowWindow()
@@ -63,8 +70,10 @@ namespace LucadoBooster
 
         public void Quit()
         {
+            Overlays.Stop();
             Autopilot.Stop();
             Balancer.Stop();
+            Frames.Close();
             if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
             Shutdown();
         }

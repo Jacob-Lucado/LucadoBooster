@@ -179,6 +179,29 @@
         <Setter Property="Foreground" Value="{StaticResource Muted}" />
         <Setter Property="Margin" Value="14,16,0,6" />
     </Style>
+    <Style x:Key="SlideFill" TargetType="RepeatButton">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"><Border Height="5" CornerRadius="3" Background="{TemplateBinding Background}" VerticalAlignment="Center" /></Border></ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style TargetType="Slider">
+        <Setter Property="Height" Value="22" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Slider">
+                    <Track x:Name="PART_Track">
+                        <Track.DecreaseRepeatButton><RepeatButton Command="Slider.DecreaseLarge" Style="{StaticResource SlideFill}" Background="{StaticResource Accent}" /></Track.DecreaseRepeatButton>
+                        <Track.IncreaseRepeatButton><RepeatButton Command="Slider.IncreaseLarge" Style="{StaticResource SlideFill}" Background="{StaticResource Line}" /></Track.IncreaseRepeatButton>
+                        <Track.Thumb>
+                            <Thumb>
+                                <Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Width="15" Height="15" Fill="{StaticResource Text}" Stroke="{StaticResource Accent}" StrokeThickness="3" /></ControlTemplate></Thumb.Template>
+                            </Thumb>
+                        </Track.Thumb>
+                    </Track>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <!--  slim, dark scrollbars that brighten when you reach for them  -->
     <Style x:Key="ScrollThumb" TargetType="Thumb">
         <Setter Property="Template">

@@ -28,8 +28,8 @@ namespace LucadoBooster
             Padding = new Thickness(pad), Margin = margin ?? new Thickness(0, 0, 0, 14), Child = child
         };
 
-        public static StackPanel Stack(params UIElement[] kids) { var s = new StackPanel(); foreach (var k in kids) if (k != null) { if (k is Button b && b.ReadLocalValue(FrameworkElement.MarginProperty) == DependencyProperty.UnsetValue) b.Margin = new Thickness(0, 0, 8, 6); s.Children.Add(k); } return s; }
-        public static WrapPanel Row(params UIElement[] kids) { var s = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) }; foreach (var k in kids) if (k != null) s.Children.Add(k); return s; }
+        public static StackPanel Stack(params UIElement[] kids) { var s = new StackPanel(); foreach (var k in kids) if (k != null) s.Children.Add(k); return s; }
+        public static WrapPanel Row(params UIElement[] kids) { var s = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) }; foreach (var k in kids) if (k != null) { if (k is Button b && b.ReadLocalValue(FrameworkElement.MarginProperty) == DependencyProperty.UnsetValue) b.Margin = new Thickness(0, 0, 8, 6); s.Children.Add(k); } return s; }
         public static WrapPanel Wrap(params UIElement[] kids) { var s = new WrapPanel(); foreach (var k in kids) if (k != null) s.Children.Add(k); return s; }
 
         public static Button Btn(string text, Action click, bool primary = false, bool small = false)

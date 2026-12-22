@@ -217,6 +217,7 @@ namespace LucadoBooster.Core
             try { ClockMhz = _perf != null && MaxMhz > 0 ? MaxMhz * _perf.NextValue() / 100.0 : MaxMhz; } catch { ClockMhz = MaxMhz; }
             try { Disk = _disk != null ? Math.Clamp(100 - _disk.NextValue(), 0, 100) : 0; } catch { Disk = 0; }
             try { Gpu = GpuLoad(); } catch { Gpu = 0; }
+            Core.Gpu.Sample();
             try { Procs = Process.GetProcesses().Length; } catch { }
             Push(CpuHist, Cpu); Push(ClockHist, ClockMhz); Push(GpuHist, Gpu); Push(RamHist, Ram);
         }

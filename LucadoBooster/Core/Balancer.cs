@@ -35,9 +35,14 @@ namespace LucadoBooster.Core
         [DllImport("user32.dll")] private static extern bool GetLastInputInfo(ref LastInput li);
 
         public static void Start() => _timer = new Timer(_ => Tick(), null, 3000, 1000);
-        public static void Stop() { _timer?.Dispose(); ReleaseAll(); }
+        public static void Stop()
+        {
+            _timer?.Dispose(); UnFocus(); ReleaseAll();
+            // quitting while you're away mustn't leave the PC on power saver
+            if (!string.IsNullOrEmpty(_idlePlanBefore)) { Native.PowerCfg("/setactive " + _idlePlanBefore); _idlePlanBefore = null; }
+        }
 
-        private static void Say(string s) { lock (Log) { Log.Add($"{DateTime.Now:h:mm:ss tt}  {s}"); if (Log.Count > 200) Log.RemoveAt(0); } Event?.Invoke(s); }
+        public static void Say(string s) { lock (Log) { Log.Add($"{DateTime.Now:h:mm:ss tt}  {s}"); if (Log.Count > 200) Log.RemoveAt(0); } Event?.Invoke(s); }
 
         private static void Tick()
         {

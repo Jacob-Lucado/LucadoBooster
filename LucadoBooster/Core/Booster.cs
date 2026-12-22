@@ -39,6 +39,7 @@ namespace LucadoBooster.Core
         private readonly List<(int pid, ProcessPriorityClass before, string name)> _calmed = new();
         private bool _timerHeld;
         private Change _plan, _gpu, _fso, _toast;
+        private bool _services, _closed;
         public List<string> Applied { get; } = new();
 
         public void Apply(Process game, Game info)
@@ -56,6 +57,8 @@ namespace LucadoBooster.Core
             if (pr.NoFullscreenOptimizations) step(() => TryFso(Exe(game)));
             if (s.QuietNotifications) step(TryQuiet);
             if (pr.Calm) step(() => Calm(s.TrimOnLaunch));
+            if (s.CloseList.Count > 0) step(() => { int n = Closer.Close(); _closed = true; if (n > 0) Applied.Add($"{n} program{(n == 1 ? "" : "s")} closed"); });
+            if (s.PauseServices) step(() => { int n = Services.Pause(); _services = true; if (n > 0) Applied.Add($"{n} Windows service{(n == 1 ? "" : "s")} paused"); });
             Store.Save();
         }
 
@@ -69,6 +72,8 @@ namespace LucadoBooster.Core
             if (_gpu != null) { RestoreGpu(_gpu); _gpu.Reverted = true; _gpu = null; }
             if (_fso != null) { try { Tweaks.RestoreReg(_fso); _fso.Reverted = true; } catch { /* stays in the journal, so the next start puts it back */ } _fso = null; }
             if (_toast != null) { try { Tweaks.RestoreReg(_toast); _toast.Reverted = true; } catch { /* same */ } _toast = null; }
+            if (_services) { Services.Resume(); _services = false; }
+            if (_closed) { Closer.Reopen(); _closed = false; }
             Store.Save();
         }
 
@@ -142,7 +147,7 @@ namespace LucadoBooster.Core
             Applied.Add("High performance GPU");
         }
 
-        private static void RestoreGpu(Change c)
+        public static void RestoreGpu(Change c)
         {
             try
             {
@@ -199,6 +204,7 @@ namespace LucadoBooster.Core
                     if (c.Kind == "powerplan" && !string.IsNullOrEmpty(c.Before)) Native.PowerCfg("/setactive " + c.Before);
                     else if (c.Kind == "gpupref") RestoreGpu(c);
                     else if (c.Kind == "timer") Native.HoldFastTimer(false);
+                    else if (c.Kind == "service") Services.Start(c.Target);
                     else if (c.Kind == "reg") Tweaks.RestoreReg(c);
                     c.Reverted = true; n++;
                 }

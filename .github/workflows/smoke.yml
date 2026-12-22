@@ -44,7 +44,23 @@ jobs:
           [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$pwd\app.png")
           Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET Runtime'; StartTime = (Get-Date).AddMinutes(-3) } -ErrorAction SilentlyContinue | Select-Object -First 3 | ForEach-Object { $_.Message }
           if ($p.HasExited) { Write-Output "::error::the app closed by itself, code $($p.ExitCode)"; exit 1 }
-          Write-Output "still running: $($p.MainWindowTitle)"
+          Write-Output "still running: $($p.MainWindowTitle)"; Stop-Process -Id $p.Id -Force; Start-Sleep 2
+      - name: Every page, the overlay, and every tweak on and off
+        shell: pwsh
+        run: |
+          $p = Start-Process out\LucadoBooster.exe "--shots $pwd\pages" -PassThru; Start-Sleep 24
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height
+          [Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$pwd\pages\screen.png")
+          $p.WaitForExit(240000) | Out-Null
+          Get-Content pages\log.txt
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET Runtime'; StartTime = (Get-Date).AddMinutes(-6) } -ErrorAction SilentlyContinue | Select-Object -First 3 | ForEach-Object { $_.Message }
+          if (-not $p.HasExited) { Write-Output "::error::the page tour never finished"; exit 1 }
+          if (Select-String -Path pages\log.txt -Pattern 'PROBLEM|Exception') { Write-Output "::warning::something on the tour needs a look" }
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: windows, path: app.png }
+        with:
+          name: windows
+          path: |
+            app.png
+            pages

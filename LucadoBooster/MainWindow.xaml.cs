@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -24,7 +25,7 @@ namespace LucadoBooster
 
         private static readonly (string id, string label, string section)[] Pages =
         {
-            ("home", "⌂  Dashboard", "Monitor"), ("pilot", "⚡  Autopilot", "Monitor"), ("procs", "≡  Processes", "Monitor"), ("sessions", "∿  Sessions", "Monitor"), ("bench", "▮  Benchmark", "Monitor"), ("net", "◎  Network", "Monitor"),
+            ("home", "⌂  Dashboard", "Monitor"), ("pilot", "⚡  Autopilot", "Monitor"), ("overlay", "◫  Overlay", "Monitor"), ("procs", "≡  Processes", "Monitor"), ("sessions", "∿  Sessions", "Monitor"), ("bench", "▮  Benchmark", "Monitor"), ("net", "◎  Network", "Monitor"),
             ("tweaks", "⚙  Tweaks", "Tune"), ("games", "🎮  Games", "Tune"), ("startup", "⏻  Startup apps", "Tune"),
             ("storage", "▤  Storage", "Machine"), ("drivers", "⬆  Drivers", "Machine"), ("journal", "↺  Changes", "Machine"), ("system", "▣  System", "Machine"), ("settings", "☰  Settings", "Machine")
         };
@@ -60,6 +61,8 @@ namespace LucadoBooster
             _tick.Tick += (_, _) => { UpdateChrome(); foreach (var a in _live.ToList()) try { a(); } catch { } };
             _tick.Start();
             Closing += (s, e) => { e.Cancel = true; Hide(); };
+            IsVisibleChanged += (_, _) => Overlays.Preview = _page == "overlay" && IsVisible;
+            Overlays.Changed += () => Dispatcher.BeginInvoke(() => { UpdateChrome(); if (_page is "overlay" or "pilot") Render(); });
             PreviewKeyDown += Keys;
             UpdatePower(); UpdateChrome(); Render();
         }
@@ -105,10 +108,12 @@ namespace LucadoBooster
         public void Render()
         {
             _live.Clear();
+            Overlays.Preview = _page == "overlay" && IsVisible;
             Page.Children.Clear();
             switch (_page)
             {
                 case "pilot": PilotPage(); break;
+                case "overlay": OverlayPage(); break;
                 case "procs": ProcessesPage(); break;
                 case "sessions": SessionsPage(); break;
                 case "bench": BenchPage(); break;
@@ -198,11 +203,16 @@ namespace LucadoBooster
             actions.Add(("Boost now", BoostNow));
             actions.Add(("Free memory", () => Toast($"Freed {Hw.Size(Math.Max(0, Memory.TrimAll()))} of memory.")));
             actions.Add(("Undo everything Lucado Booster changed", () => { int n = Booster.UndoAll(); Toast($"Put back {n} session change(s)."); }));
+            actions.Add(("Clear cached files from memory", () => { double mb = Standby.Clear(); Toast(mb < 0 ? "That needs administrator rights." : $"Cleared {mb / 1024:0.0} GB of cached files."); }));
+            actions.Add(("Copy my PC's details", () => { Clipboard.SetText(PcReport()); Toast("Copied."); }));
+            actions.Add(("Show or hide the overlay numbers", () => { Store.State.Hud.On = !Store.State.Hud.On; Keep(); }));
+            actions.Add(("Show or hide the crosshair", () => { Store.State.Crosshair.On = !Store.State.Crosshair.On; Keep(); }));
             actions.Add(("Rescan games", () => { Autopilot.Rescan(); Toast($"Found {Autopilot.Library.Count} games."); }));
             actions.Add(("Flush DNS", () => { Net.FlushDns(); Toast("DNS cache flushed."); }));
             actions.Add(("Check for updates", async () => await Updater.CheckNow()));
             actions.Add((Store.State.AutoBoost ? "Turn autopilot off" : "Turn autopilot on", () => { Store.State.AutoBoost = !Store.State.AutoBoost; Store.Save(); UpdateChrome(); }));
             if (!Native.IsAdmin) actions.Add(("Restart as administrator", Elevation.Restart));
+            foreach (var g in Autopilot.Library.Where(g => System.IO.File.Exists(g.Exe))) actions.Add(("Play " + g.Name, () => Open(g.Exe)));
             foreach (var t in Tweaks.All.Where(t => t.Fits())) actions.Add(((t.Applied ? "Revert: " : "Apply: ") + t.Name, () => { string err = t.Applied ? Tweaks.RevertOne(t) : Tweaks.ApplyOne(t); Toast(err ?? $"Done: {t.Name}"); Render(); }));
 
             var win = new Window { Owner = this, Width = 560, Height = 440, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Background = B("Panel"), WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, BorderBrush = B("Line"), BorderThickness = new Thickness(1) };
@@ -217,6 +227,38 @@ namespace LucadoBooster
             var dock = new DockPanel(); DockPanel.SetDock(box, Dock.Top); dock.Children.Add(box); dock.Children.Add(list);
             win.Content = dock; Fill(); win.Loaded += (_, _) => box.Focus();
             win.ShowDialog();
+        }
+
+        /// <summary>Opens every page in turn and saves what it looks like. Only used by the automatic test.</summary>
+        public async Task Shots(string dir, Action done)
+        {
+            System.IO.Directory.CreateDirectory(dir);
+            Store.State.Hud.On = true; Store.State.Hud.Ping = true; Store.State.Crosshair.On = true;
+            foreach (var (id, _, _) in Pages)
+            {
+                string note = "ok";
+                try { Go(id); } catch (Exception e) { note = e.ToString(); }
+                await Task.Delay(2500);
+                try
+                {
+                    var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Page.ActualWidth + 40, (int)Math.Min(2600, Page.ActualHeight + 20), 96, 96, PixelFormats.Pbgra32);
+                    var v = new DrawingVisual(); using (var dc = v.RenderOpen()) { dc.DrawRectangle(B("Bg"), null, new Rect(0, 0, bmp.Width, bmp.Height)); dc.DrawRectangle(new VisualBrush(Page) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(20, 10, Page.ActualWidth, Page.ActualHeight)); }
+                    bmp.Render(v);
+                    var png = new System.Windows.Media.Imaging.PngBitmapEncoder(); png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bmp));
+                    using var f = System.IO.File.Create(System.IO.Path.Combine(dir, id + ".png")); png.Save(f);
+                }
+                catch (Exception e) { note += " picture: " + e.Message; }
+                System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "log.txt"), $"{id}: {note}\n");
+            }
+            // count this app's own frames for a few seconds: proof that frame counting works on this PC
+            Frames.Watch(Environment.ProcessId); await Task.Delay(6000);
+            var seen = string.Join(", ", Frames.Seen().OrderByDescending(x => x.Value).Take(6).Select(x => { try { return Process.GetProcessById(x.Key).ProcessName + "=" + x.Value; } catch { return x.Key + "=" + x.Value; } }));
+            var m = Standby.Read();
+            System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "log.txt"), $"frames: listening={Frames.Listening} now={Frames.Now()} seen: {seen} problem: {Frames.Problem}\nstandby: {m}\nservices: {string.Join(", ", Services.All.Select(x => x.id + "=" + Services.Running(x.id)))}\nping: {LivePing.Now} ms {LivePing.Loss}% lost\nhotkeys taken: {string.Join(",", Overlays.Taken)}\ntweaks: {string.Join(", ", Tweaks.All.Where(t => t.Fits()).Select(t => t.Id + (t.Applied ? "=on" : "")))}\n");
+            // turn every safe tweak on, check it took, then put it all back and check that too
+            var safe = Tweaks.All.Where(t => t.Fits() && !t.Locked && !t.Applied && t.Category != "GPU and display").ToList();
+            foreach (var t in safe) { string err = Tweaks.ApplyOne(t); bool on = t.Applied; string back = Tweaks.RevertOne(t); System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "log.txt"), $"tweak {t.Id}: {(err == null && on && back == null && !t.Applied ? "ok" : $"PROBLEM apply={err} on={on} back={back} after={t.Applied}")}\n"); }
+            done();
         }
 
         private static void Open(string target) { try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); } catch { } }

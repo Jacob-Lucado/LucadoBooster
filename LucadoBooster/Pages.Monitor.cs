@@ -51,7 +51,7 @@ namespace LucadoBooster
                 Sub($"{open} tweak(s) ready to apply, {Store.State.Journal.Count(c => !c.Reverted)} changes recorded and undoable."),
                 Row(Btn("⚡ Boost now", BoostNow, true), Btn("Review tweaks", () => Go("tweaks")), Btn("Free memory", () => { Toast($"Freed {Hw.Size(Math.Max(0, Memory.TrimAll()))} of memory."); }))));
             var machine = Stack(Label("This machine"), KV("CPU", Hw.Cpu), KV("Cores", Hw.Hybrid ? $"{Hw.PCores} performance + {Hw.ECores} efficiency, {Hw.Logical} threads" : $"{Hw.Physical} cores, {Hw.Logical} threads"),
-                KV("GPU", Hw.Gpu), KV("Driver", Hw.GpuDriver), KV("Memory", Hw.Memory), KV("Display", Hw.Display, Hw.RefreshMax > Hw.RefreshNow ? "Warn" : "Text"), KV("System disk", Hw.SystemDisk), KV("Windows", Hw.Windows));
+                KV("GPU", Hw.Gpu), KV("Driver", Hw.GpuDriver), Core.Gpu.Has ? KV("GPU now", $"{Core.Gpu.Temp:0} °C, {Core.Gpu.Watts:0} W, {Core.Gpu.VramUsedGb:0.0} of {Core.Gpu.VramTotalGb:0} GB") : null, KV("Memory", Hw.Memory), KV("Display", Hw.Display, Hw.RefreshMax > Hw.RefreshNow ? "Warn" : "Text"), KV("System disk", Hw.SystemDisk), KV("Windows", Hw.Windows));
             var ready = Tweaks.Open(Tweaks.Bundles[0]).Take(3).ToList();
             if (ready.Count > 0)
             {
@@ -106,6 +106,7 @@ namespace LucadoBooster
                 Switch("ProBalance", "While you play, a background program that takes more than its share of the CPU is moved down a notch until it calms down.", s.ProBalance, v => { s.ProBalance = v; Store.Save(); }),
                 Switch("Focus boost", "The window you're using gets above-normal priority while it's in front, and goes back when you switch away.", s.FocusBoost, v => { s.FocusBoost = v; Store.Save(); }),
                 Switch("Pin games to performance cores", Hw.Hybrid ? $"Your CPU has {Hw.PCores} performance and {Hw.ECores} efficiency cores. Games stay on the fast ones." : "Your CPU has one kind of core, so there's nothing to pin to. Leave it on in case that changes.", s.PerformanceCores, v => { s.PerformanceCores = v; Store.Save(); }),
+                Switch("Count frames", Native.IsAdmin ? "Records the frame rate of every session, with the slowest 1% and 0.1%. Windows reports the frames; nothing touches the game." : "Needs administrator rights.", s.CountFrames, v => { s.CountFrames = v; Store.Save(); }),
                 Switch("Pause notifications while playing", "Windows pop-ups are held until the game closes.", s.QuietNotifications, v => { s.QuietNotifications = v; Store.Save(); }),
                 Switch("Hold a 0.5 ms timer all the time", "Normally it's held only while a game runs. Some people like it on the desktop too. Costs a little battery.", s.HoldTimerAlways, v => { s.HoldTimerAlways = v; Store.Save(); if (!v) Native.HoldFastTimer(false); }),
                 Switch("Power saver when I'm away", $"After {s.IdleMinutes} minutes without mouse or keyboard (and no game), switch to Power saver. Your plan comes back the moment you return.", s.IdlePowerSaver, v => { s.IdlePowerSaver = v; Store.Save(); }),
@@ -117,6 +118,7 @@ namespace LucadoBooster
                 Switch("High performance GPU", "", s.BoostGpuPreference, v => { s.BoostGpuPreference = v; Store.Save(); }),
                 Switch("Ease background apps", "Browsers, cloud sync and updaters drop to below normal. OBS, Discord, Streamify and VR apps are never touched.", s.CalmBackground, v => { s.CalmBackground = v; Store.Save(); }),
                 Switch("Free their memory too", "", s.TrimOnLaunch, v => { s.TrimOnLaunch = v; Store.Save(); }))));
+            MakeRoom();
             var log = Stack(H2("What it's been doing"));
             lock (Balancer.Log) foreach (string l in Enumerable.Reverse(Balancer.Log).Take(40)) log.Children.Add(Mono(l, 12, "Muted"));
             if (Balancer.Log.Count == 0) log.Children.Add(Sub("Nothing yet. ProBalance, rules and idle power show up here as they happen."));
@@ -213,7 +215,7 @@ namespace LucadoBooster
             {
                 var runs = g.ToList(); double hrs = runs.Sum(x => (x.Ended - x.Started).TotalHours);
                 var d = new DockPanel();
-                var stats = Stack(KV("CPU average", $"{runs.Average(x => x.AvgCpu):0}%"), KV("GPU average", $"{runs.Average(x => x.AvgGpu):0}%"), KV("Peak memory", $"{runs.Max(x => x.PeakRamPct):0}%"));
+                var stats = Stack(KV("CPU average", $"{runs.Average(x => x.AvgCpu):0}%"), KV("GPU average", $"{runs.Average(x => x.AvgGpu):0}%"), KV("Peak memory", $"{runs.Max(x => x.PeakRamPct):0}%"), runs.Any(x => x.AvgFps > 0) ? KV("Average FPS", $"{runs.Where(x => x.AvgFps > 0).Average(x => x.AvgFps):0}", "Good") : null);
                 stats.Width = 230; DockPanel.SetDock(stats, Dock.Right); d.Children.Add(stats);
                 string compare = runs.Count < 2 ? "One run so far, nothing to compare yet." : Compare(runs);
                 d.Children.Add(Stack(T(g.Key, 16, "Text", FontWeights.Bold), Row(Chip($"{runs.Count} run{(runs.Count == 1 ? "" : "s")} · {Hours(hrs)}")), Sub(compare)));
@@ -227,7 +229,8 @@ namespace LucadoBooster
                 var cpu = new Spark { Source = () => line, Height = 60 }; var gpu = new Spark { Source = () => gl, Height = 60, Stroke = B("Good"), Fill = false };
                 var chart = new Grid(); chart.Children.Add(cpu); chart.Children.Add(gpu);
                 var d = new DockPanel();
-                var stats = Stack(KV("CPU average", $"{r.AvgCpu:0}% (game)"), KV("CPU peak", $"{r.PeakCpu:0}%"), KV("GPU average", $"{r.AvgGpu:0}%"), KV("Memory peak", $"{r.PeakRamPct:0}%"), KV("Calmed / demoted", $"{r.Calmed} / {r.Demoted}"));
+                if (r.FpsLine.Count > 1) { var fl = r.FpsLine.Select(x => (double)x).ToList(); chart.Children.Add(new Spark { Source = () => fl, Height = 60, Stroke = B("Warn"), Fill = false, AutoMax = true }); }
+                var stats = Stack(r.AvgFps > 0 ? KV("FPS average", $"{r.AvgFps:0}", "Good") : null, r.AvgFps > 0 ? KV("1% / 0.1% low", $"{r.Low1:0} / {r.Low01:0}") : null, r.PeakGpuTemp > 0 ? KV("GPU peak", $"{r.PeakGpuTemp:0} °C", r.PeakGpuTemp >= 85 ? "Warn" : "Text") : null, KV("CPU average", $"{r.AvgCpu:0}% (game)"), KV("CPU peak", $"{r.PeakCpu:0}%"), KV("GPU average", $"{r.AvgGpu:0}%"), KV("Memory peak", $"{r.PeakRamPct:0}%"), KV("Calmed / demoted", $"{r.Calmed} / {r.Demoted}"));
                 stats.Width = 230; stats.Margin = new Thickness(16, 0, 0, 0); DockPanel.SetDock(stats, Dock.Right); d.Children.Add(stats);
                 string note = r.PeakRamPct >= 90 ? $"Memory reached {r.PeakRamPct:0}%: Windows will have started trimming programs, which is what a stutter late in a match looks like." :
                               r.PeakCpu >= 98 ? $"The CPU hit {r.PeakCpu:0}%: this game was CPU-bound at times. Closing background apps or a lower crowd/physics setting helps." :
@@ -320,6 +323,7 @@ namespace LucadoBooster
             Add(Card(Stack(KV("Connection", Net.Adapter(), Net.OnWifi() ? "Warn" : "Text"), KV("DNS in use", string.Join(", ", Net.Current())),
                 Net.OnWifi() ? Sub("You're on Wi-Fi. A cable usually halves jitter and removes the random lag spikes Wi-Fi gets from neighbors and microwaves.") : null,
                 Row(go, Btn("Flush DNS", () => { Net.FlushDns(); Toast("DNS cache flushed."); })), status)));
+            LivePingCard();
             // ---- speed test ----
             var sp = Store.State.SpeedRuns.LastOrDefault();
             var spStatus = Sub(sp == null ? "Download, upload and latency to the nearest Cloudflare server. Takes about 20 seconds and uses around 300 MB on a fast line." : $"Last test {sp.At:MMM d, h:mm tt} · {sp.Server}");

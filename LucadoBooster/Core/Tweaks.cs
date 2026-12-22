@@ -94,8 +94,9 @@ namespace LucadoBooster.Core
         private static int? PowerValue(string sub, string setting)
         {
             string o = Native.PowerCfg($"/query scheme_current {sub} {setting}");
-            var m = System.Text.RegularExpressions.Regex.Match(o, @"Current AC Power Setting Index:\s*0x([0-9a-fA-F]+)");
-            return m.Success ? Convert.ToInt32(m.Groups[1].Value, 16) : null;
+            // The words around the numbers are translated in other languages, but the last two are always "plugged in" and then "on battery"
+            var m = System.Text.RegularExpressions.Regex.Matches(o, @":\s*0x([0-9a-fA-F]{8})");
+            return m.Count >= 2 ? unchecked((int)Convert.ToUInt32(m[^2].Groups[1].Value, 16)) : null;
         }
         private static Tweak Power(string id, string name, string cat, Risk risk, Impact impact, string why, string sub, string setting, int value)
         {
@@ -217,7 +218,36 @@ namespace LucadoBooster.Core
                 Reg("tips", "No tips, suggestions and ads in Windows", W, Risk.Safe, Impact.Low, "Turns off suggested apps, tips toasts and Start menu ads, which are background downloads and pop-ups.",
                     ("HKCU", @"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "SubscribedContent-338389Enabled", 0), ("HKCU", @"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "SystemPaneSuggestionsEnabled", 0), ("HKCU", @"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager", "SilentInstalledAppsEnabled", 0)),
 
+                Reg("faststart-off", "Shut down fully (Fast Startup off)", W, Risk.Moderate, Impact.Low, "Fast Startup saves part of Windows to disk instead of closing it, so glitches and old driver states can survive a shutdown. Off means every start is a clean one, a few seconds slower.",
+                    ("HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", 0)),
+                Reg("edge-background", "Don't let Edge run when it's closed", W, Risk.Safe, Impact.Medium, "Edge preloads itself at sign-in and keeps running in the background after you close it.",
+                    ("HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "StartupBoostEnabled", 0), ("HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "BackgroundModeEnabled", 0)),
+                Reg("chrome-background", "Don't let Chrome run when it's closed", W, Risk.Safe, Impact.Low, "Chrome can keep extensions and apps running after the last window closes.",
+                    ("HKLM", @"SOFTWARE\Policies\Google\Chrome", "BackgroundModeEnabled", 0)),
+                Reg("widgets-off", "Turn off the Widgets board", W, Risk.Safe, Impact.Low, "The news and weather board on the taskbar runs its own background processes, even if you never open it.",
+                    ("HKLM", @"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", 0)),
+                Reg("web-search", "No web results in Start search", W, Risk.Safe, Impact.Low, "Start searches your PC only, so results show up faster and what you type isn't sent to Bing.",
+                    ("HKCU", @"Software\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions", 1)),
+                Reg("end-task", "End task on the taskbar's right-click menu", W, Risk.Safe, Impact.Low, "Close a frozen game from the taskbar without opening Task Manager. Windows 11.",
+                    ("HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings", "TaskbarEndTask", 1)),
+                Reg("shutdown-hang", "Don't wait long for frozen programs at shutdown", W, Risk.Moderate, Impact.Low, "Windows gives a program that isn't answering 5 seconds before it offers to end it. This makes it 2. Save your work before shutting down either way.",
+                    ("HKCU", @"Control Panel\Desktop", "HungAppTimeout", "2000")),
+                Reg("gamebar-button", "Stop the controller button opening Game Bar", I, Risk.Safe, Impact.Low, "Pressing the Xbox or PlayStation button in a game opens the Windows Game Bar on top of it. Steam's own use of the button isn't affected.",
+                    ("HKCU", @"Software\Microsoft\GameBar", "UseNexusForGameBarEnabled", 0)),
+                Reg("winkey-snap", "No Snap pop-up when you drag a window", W, Risk.Safe, Impact.Low, "Turns off the layout box that appears at the top of the screen when you move a window. Windows 11.",
+                    ("HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "EnableSnapBar", 0)),
+                Reg("delivery-opt", "Don't upload Windows updates to other PCs", N, Risk.Safe, Impact.Medium, "Windows can send updates it downloaded to strangers' PCs, which uses your upload. Off means it only downloads from Microsoft.",
+                    ("HKLM", @"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode", 0)),
+
                 // ---- privacy ----
+                Reg("recall-off", "Turn off Recall screenshots", V, Risk.Safe, Impact.Low, "On Copilot+ PCs, Recall takes pictures of your screen every few seconds. This tells Windows never to.",
+                    ("HKLM", @"SOFTWARE\Policies\Microsoft\Windows\WindowsAI", "DisableAIDataAnalysis", 1)),
+                Reg("tailored", "No ads based on your diagnostic data", V, Risk.Safe, Impact.Low, "Stops Microsoft using the data it collects to tailor tips and ads.",
+                    ("HKCU", @"Software\Microsoft\Windows\CurrentVersion\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 0)),
+                Reg("feedback", "Never ask for feedback", V, Risk.Safe, Impact.Low, "Stops the pop-ups asking how you like Windows.",
+                    ("HKCU", @"Software\Microsoft\Siuf\Rules", "NumberOfSIUFInPeriod", 0)),
+                Reg("track-apps", "Don't track which apps you open", V, Risk.Safe, Impact.Low, "Windows counts app launches to sort Start and search results.",
+                    ("HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "Start_TrackProgs", 0)),
                 Reg("ad-id", "Turn off the advertising ID", V, Risk.Safe, Impact.Low, "Stops apps from using a shared ID to track you for ads.",
                     ("HKCU", @"Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo", "Enabled", 0)),
                 Reg("telemetry", "Send Microsoft as little usage data as allowed", V, Risk.Safe, Impact.Low, "Lowers Windows' diagnostic data to the minimum your edition allows, which means less background uploading.",
@@ -228,6 +258,11 @@ namespace LucadoBooster.Core
             var amd = list.First(t => t.Id == "amd-ulps"); amd.Fits = () => Hw.GpuVendor == "AMD" && AmdKey() != "";
             list.First(t => t.Id == "hags").Restart = true; list.First(t => t.Id == "quantum").Restart = true; list.First(t => t.Id == "net-throttle").Restart = true;
             list.First(t => t.Id == "mpo-off").Restart = true; list.First(t => t.Id == "amd-ulps").Restart = true; list.First(t => t.Id == "nagle").Restart = true;
+            list.First(t => t.Id == "faststart-off").Restart = true;
+            bool eleven = Environment.OSVersion.Version.Build >= 22000;
+            foreach (string id in new[] { "widgets-off", "end-task", "winkey-snap" }) list.First(t => t.Id == id).Fits = () => eleven;
+            list.First(t => t.Id == "recall-off").Fits = () => Environment.OSVersion.Version.Build >= 26100;
+            list.First(t => t.Id == "chrome-background").Fits = () => Process.GetProcessesByName("chrome").Length > 0 || System.IO.File.Exists(Environment.ExpandEnvironmentVariables(@"%ProgramFiles%\Google\Chrome\Application\chrome.exe"));
             return list;
         }
 
@@ -291,6 +326,9 @@ namespace LucadoBooster.Core
                 case "reg": RestoreReg(c); break;
                 case "powerplan": if (!string.IsNullOrEmpty(c.Before)) Native.PowerCfg("/setactive " + c.Before); break;
                 case "cmd": if (c.Target.StartsWith("powercfg") && !string.IsNullOrEmpty(c.Before)) { Native.PowerCfg(c.Before); Native.PowerCfg("/setactive scheme_current"); } break;
+                case "gpupref": Booster.RestoreGpu(c); break;
+                case "service": Services.Start(c.Target); break;
+                case "timer": Native.HoldFastTimer(false); break;
                 case "fsutil": if (!string.IsNullOrEmpty(c.Before)) Fsutil(c.Before); break;
             }
         }

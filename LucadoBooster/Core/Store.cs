@@ -48,6 +48,51 @@ namespace LucadoBooster.Core
         public List<string> Extra { get; set; } = new();
         public List<SessionReport> Sessions { get; set; } = new();
         public List<Change> Journal { get; set; } = new();
+        public HudSettings Hud { get; set; } = new();
+        public CrosshairSettings Crosshair { get; set; } = new();
+        /// <summary>Shortcut keys that work anywhere, by what they do. Empty means none.</summary>
+        public Dictionary<string, string> Hotkeys { get; set; } = new() { ["hud"] = "Ctrl+Alt+F", ["crosshair"] = "Ctrl+Alt+X", ["memory"] = "Ctrl+Alt+M", ["autopilot"] = "Ctrl+Alt+B" };
+        public bool PauseServices { get; set; }
+        public List<string> PausedServices { get; set; } = new() { "WSearch", "SysMain", "DiagTrack", "DoSvc", "MapsBroker", "WerSvc" };
+        public List<string> CloseList { get; set; } = new();
+        public bool ReopenAfter { get; set; } = true;
+        public bool AutoStandby { get; set; }
+        public int StandbyBelowMb { get; set; } = 1024;
+        public string PingHost { get; set; } = "1.1.1.1";
+        public bool CountFrames { get; set; } = true;
+    }
+
+    /// <summary>The numbers shown over a game.</summary>
+    public sealed class HudSettings
+    {
+        public bool On { get; set; }
+        public bool OnlyInGame { get; set; } = true;
+        public string Corner { get; set; } = "TopLeft";      // TopLeft, TopRight, BottomLeft, BottomRight
+        public string Layout { get; set; } = "Column";       // Column, Bar
+        public double Scale { get; set; } = 1;
+        public double Back { get; set; } = 0.55;             // how solid the background is
+        public bool Fps { get; set; } = true;
+        public bool Graph { get; set; } = true;
+        public bool Cpu { get; set; } = true;
+        public bool Gpu { get; set; } = true;
+        public bool Ram { get; set; } = true;
+        public bool Ping { get; set; }
+        public bool Clock { get; set; }
+    }
+
+    public sealed class CrosshairSettings
+    {
+        public bool On { get; set; }
+        public bool OnlyInGame { get; set; } = true;
+        public string Shape { get; set; } = "Cross";         // Cross, Dot, CrossDot, Circle, T, X
+        public string Color { get; set; } = "#4ADE80";
+        public double Size { get; set; } = 10;
+        public double Thickness { get; set; } = 2;
+        public double Gap { get; set; } = 4;
+        public double Opacity { get; set; } = 1;
+        public bool Outline { get; set; } = true;
+        public int X { get; set; }
+        public int Y { get; set; }
     }
 
     public sealed class GameProfile
@@ -136,6 +181,11 @@ namespace LucadoBooster.Core
         public double AvgGpu { get; set; }
         public int Processes { get; set; }
         public string Profile { get; set; } = "";
+        public double AvgFps { get; set; }
+        public double Low1 { get; set; }
+        public double Low01 { get; set; }
+        public List<int> FpsLine { get; set; } = new();
+        public double PeakGpuTemp { get; set; }
     }
 
     public static class Store
@@ -170,6 +220,7 @@ namespace LucadoBooster.Core
             }
             // reading from the file drops the "upper and lower case are the same" rule for folder names, so put it back
             State.Profiles = new Dictionary<string, GameProfile>(State.Profiles ?? new(), StringComparer.OrdinalIgnoreCase);
+            State.Hud ??= new(); State.Crosshair ??= new(); State.Hotkeys ??= new(); State.CloseList ??= new(); State.PausedServices ??= new();
             State.Skipped = new HashSet<string>(State.Skipped ?? new(), StringComparer.OrdinalIgnoreCase);
         }
 

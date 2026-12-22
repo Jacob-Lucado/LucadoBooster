@@ -239,8 +239,11 @@ namespace LucadoBooster
             var undo = Btn("Revert everything", () =>
             {
                 if (!Confirm($"Put back all {live} change(s)? Tweaks go back to how Windows had them before Lucado Booster changed them.")) return;
-                foreach (var c in all.Where(c => !c.Reverted).Reverse().ToList()) { try { Tweaks.Undo(c); } catch { } c.Reverted = true; }
-                Booster.UndoAll(); Store.Save(); Toast("Everything is back the way it was."); Render();
+                int stuck = 0;
+                // a change that couldn't be put back stays on the list with its old value, so it can be tried again
+                foreach (var c in all.Where(c => !c.Reverted).Reverse().ToList()) { try { Tweaks.Undo(c); c.Reverted = true; } catch { stuck++; } }
+                Store.Save(); Render();
+                Toast(stuck == 0 ? "Everything is back the way it was." : $"{stuck} change(s) need administrator rights to put back. Restart as administrator and try again.");
             }, true);
             undo.IsEnabled = live > 0; DockPanel.SetDock(undo, Dock.Right); top.Children.Add(undo);
             top.Children.Add(Stack(Label("Every change, and the way back"), T(live == 0 ? "Nothing changed right now" : $"{live} change(s) in effect", 22, "Text", FontWeights.Bold),
@@ -250,9 +253,9 @@ namespace LucadoBooster
             foreach (var c in Enumerable.Reverse(all).Take(150))
             {
                 var d = new DockPanel();
-                if (!c.Reverted && c.Kind is "reg" or "powerplan" or "cmd" or "fsutil" or "gpupref")
+                if (!c.Reverted && c.Kind is "reg" or "powerplan" or "cmd" or "fsutil" or "gpupref" or "service")
                 {
-                    var b = Btn("Revert", () => { try { if (c.Kind == "gpupref") Booster.UndoAll(); else Tweaks.Undo(c); c.Reverted = true; Store.Save(); Toast($"Reverted: {c.Label}"); } catch (Exception e) { Toast(e.Message); } Render(); }, false, true);
+                    var b = Btn("Revert", () => { try { Tweaks.Undo(c); c.Reverted = true; Store.Save(); Toast($"Reverted: {c.Label}"); } catch (Exception e) { Toast(e.Message); } Render(); }, false, true);
                     DockPanel.SetDock(b, Dock.Right); b.VerticalAlignment = VerticalAlignment.Center; d.Children.Add(b);
                 }
                 var title = new WrapPanel(); title.Children.Add(T(c.Label, 13.5, c.Reverted ? "Muted" : "Text", FontWeights.SemiBold)); title.Children.Add(Tag(c.Reverted ? "reverted" : "in effect", c.Reverted ? "Muted" : "Good"));
@@ -266,6 +269,8 @@ namespace LucadoBooster
         private void SystemPage()
         {
             Head("System", "What this PC is made of, read from Windows. Nothing here is changed.");
+            Add(Row(Btn("Copy my PC's details", () => { Clipboard.SetText(PcReport()); Toast("Copied. Paste it into a forum post or a message."); })));
+            Add(new Border { Height = 12 });
             Add(Cols(2,
                 Card(Stack(Label("Processor"), KV("Model", Hw.Cpu), KV("Cores", Hw.Hybrid ? $"{Hw.PCores} performance + {Hw.ECores} efficiency" : $"{Hw.Physical} physical"), KV("Threads", Hw.Logical.ToString()), KV("Rated clock", $"{Live.MaxMhz:0} MHz"), KV("Timer now", $"{Native.CurrentTimerMs():0.00} ms")), new Thickness(0, 0, 12, 12)),
                 Card(Stack(Label("Graphics and display"), KV("GPU", Hw.Gpu), KV("Vendor", Hw.GpuVendor), KV("Driver", Hw.GpuDriver), KV("Display", Hw.Display), KV("Fastest refresh", $"{Hw.RefreshMax} Hz")), new Thickness(0, 0, 0, 12)),
