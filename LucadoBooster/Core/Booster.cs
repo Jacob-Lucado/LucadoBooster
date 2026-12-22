@@ -46,14 +46,16 @@ namespace LucadoBooster.Core
             var s = Store.State;
             var pr = Store.ProfileFor(info);
             Applied.Clear();
-            if (pr.PowerPlan) TryPowerPlan();
+            // Each step stands on its own: one that Windows refuses is skipped, and the rest still happen.
+            void step(Action a) { try { a(); } catch { /* skipped */ } }
+            if (pr.PowerPlan) step(TryPowerPlan);
             if (pr.Priority != "Normal") TryPriority(game, pr.Priority == "AboveNormal" ? ProcessPriorityClass.AboveNormal : ProcessPriorityClass.High);
             if (pr.Timer && Native.HoldFastTimer(true)) { _timerHeld = true; Log("timer", "0.5ms", "", "on", "Fast system timer (0.5 ms) while playing"); Applied.Add("Fast timer"); }
-            if (pr.Gpu) TryGpu(info?.Exe ?? Exe(game));
+            if (pr.Gpu) step(() => TryGpu(string.IsNullOrEmpty(Exe(game)) ? info?.Exe : Exe(game)));
             if (pr.PerformanceCores) TryPCores(game);
-            if (pr.NoFullscreenOptimizations) TryFso(Exe(game));
-            if (s.QuietNotifications) TryQuiet();
-            if (pr.Calm) Calm(s.TrimOnLaunch);
+            if (pr.NoFullscreenOptimizations) step(() => TryFso(Exe(game)));
+            if (s.QuietNotifications) step(TryQuiet);
+            if (pr.Calm) step(() => Calm(s.TrimOnLaunch));
             Store.Save();
         }
 
@@ -65,8 +67,8 @@ namespace LucadoBooster.Core
             _calmed.Clear();
             if (_plan != null) { Native.PowerCfg("/setactive " + _plan.Before); _plan.Reverted = true; _plan = null; }
             if (_gpu != null) { RestoreGpu(_gpu); _gpu.Reverted = true; _gpu = null; }
-            if (_fso != null) { Tweaks.RestoreReg(_fso); _fso.Reverted = true; _fso = null; }
-            if (_toast != null) { Tweaks.RestoreReg(_toast); _toast.Reverted = true; _toast = null; }
+            if (_fso != null) { try { Tweaks.RestoreReg(_fso); _fso.Reverted = true; } catch { /* stays in the journal, so the next start puts it back */ } _fso = null; }
+            if (_toast != null) { try { Tweaks.RestoreReg(_toast); _toast.Reverted = true; } catch { /* same */ } _toast = null; }
             Store.Save();
         }
 
@@ -181,7 +183,7 @@ namespace LucadoBooster.Core
             foreach (var c in Store.State.Journal.Where(x => x.Kind == kind && !x.Reverted)) c.Reverted = true;
         }
 
-        public static string Exe(Process p) { try { return p.MainModule?.FileName ?? ""; } catch { return ""; } }
+        public static string Exe(Process p) { try { return Native.ProcessPath(p.Id); } catch { return ""; } }
 
         /// <summary>
         /// Puts back anything still marked as changed: after a crash, or when the user presses "Undo everything".

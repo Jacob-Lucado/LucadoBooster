@@ -28,6 +28,7 @@ namespace LucadoBooster.Mac
         [DllImport("/usr/lib/libSystem.dylib")] private static extern uint mach_host_self();
         [DllImport("/usr/lib/libSystem.dylib")] private static extern int host_statistics(uint host, int flavor, int[] info, ref uint count);
 
+        private static readonly uint Host = OperatingSystem.IsMacOS() ? mach_host_self() : 0; // asked for once; every call would hold another reference
         private static long[] _lastTicks;
 
         /// <summary>CPU use since the last call, from the kernel's tick counters (like Activity Monitor).</summary>
@@ -36,7 +37,7 @@ namespace LucadoBooster.Mac
             try
             {
                 var info = new int[4]; uint count = 4;
-                if (host_statistics(mach_host_self(), 3 /* HOST_CPU_LOAD_INFO */, info, ref count) != 0) return 0;
+                if (host_statistics(Host, 3 /* HOST_CPU_LOAD_INFO */, info, ref count) != 0) return 0;
                 long[] t = info.Select(i => (long)(uint)i).ToArray(); // user, system, idle, nice
                 double pct = 0;
                 if (_lastTicks != null)
@@ -95,15 +96,47 @@ namespace LucadoBooster.Mac
             return (chip, model, "macOS " + os, cores, gpu);
         }
 
-        /// <summary>Apps with a window or Dock icon (needs a one-time OK to let Lucado Booster ask System Events).</summary>
-        public static async Task<List<string>> OpenAppsAsync()
+        public sealed record OpenApp(string Name, string Id);
+
+        /// <summary>Apps with a window or Dock icon, with their ids (needs a one-time OK to let Lucado Booster ask System Events).</summary>
+        public static async Task<List<OpenApp>> OpenAppsAsync()
         {
-            string r = await Sh.OsaAsync("tell application \"System Events\" to get name of every application process whose background only is false");
-            var skip = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Finder", "Lucado Booster", "LucadoBooster", "Dock", "SystemUIServer", "loginwindow" };
-            return r.Split(", ", StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x.Length > 0 && !skip.Contains(x)).Distinct().OrderBy(x => x).ToList();
+            string r = await Sh.RunAsync("/usr/bin/osascript",
+                "-e", "set acc to \"\"", "-e", "tell application \"System Events\"",
+                "-e", "repeat with p in (every application process whose background only is false)",
+                "-e", "try", "-e", "set acc to acc & (displayed name of p) & tab & (bundle identifier of p) & linefeed", "-e", "end try",
+                "-e", "end repeat", "-e", "end tell", "-e", "return acc");
+            var skip = new HashSet<string> { "com.apple.finder", "com.lucado.booster", "com.lucado.streamify", "com.apple.dock", "com.apple.systemuiserver", "com.apple.loginwindow" };
+            return r.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Split('\t')).Where(x => x.Length == 2 && x[1].Contains('.') && !skip.Contains(x[1].Trim()))
+                .Select(x => new OpenApp(x[0].Trim(), x[1].Trim())).DistinctBy(x => x.Id).OrderBy(x => x.Name).ToList();
         }
 
-        public static Task QuitAppAsync(string name) => Sh.OsaAsync($"tell application \"{name.Replace("\"", "")}\" to quit");
+        /// <summary>Asks an app to quit the normal way. By id, because the name of its process isn't always the name of the app.</summary>
+        public static Task QuitAppAsync(string id) => Regex.IsMatch(id, @"^[\w.-]+$") ? Sh.OsaAsync($"tell application id \"{id}\" to quit") : Task.CompletedTask;
+
+        public sealed record SteamGame(string Id, string Name, long Size);
+
+        /// <summary>Steam games installed on this Mac, from the small files Steam keeps next to them (extra library folders included).</summary>
+        public static List<SteamGame> SteamGames()
+        {
+            var games = new List<SteamGame>();
+            try
+            {
+                string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Application Support", "Steam", "steamapps");
+                var libs = new HashSet<string> { root };
+                string vdf = Path.Combine(root, "libraryfolders.vdf");
+                if (File.Exists(vdf)) foreach (Match m in Regex.Matches(File.ReadAllText(vdf), "\"path\"\\s+\"([^\"]+)\"")) libs.Add(Path.Combine(m.Groups[1].Value, "steamapps"));
+                foreach (string lib in libs.Where(Directory.Exists))
+                    foreach (string f in Directory.EnumerateFiles(lib, "appmanifest_*.acf"))
+                    {
+                        string t = File.ReadAllText(f);
+                        string get(string k) => Regex.Match(t, "\"" + k + "\"\\s+\"([^\"]*)\"").Groups[1].Value;
+                        if (get("name").Length > 0 && !get("name").Contains("Steamworks") && Regex.IsMatch(get("appid"), "^\\d+$")) { long.TryParse(get("SizeOnDisk"), out long size); games.Add(new SteamGame(get("appid"), get("name"), size)); }
+                    }
+            }
+            catch { /* no Steam here */ }
+            return games.DistinctBy(g => g.Id).OrderBy(g => g.Name).ToList();
+        }
 
         private static double Num(string s) => double.TryParse(s.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v) ? v : 0;
     }

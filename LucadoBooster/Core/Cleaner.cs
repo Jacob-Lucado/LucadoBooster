@@ -95,6 +95,20 @@ namespace LucadoBooster.Core
             return SHFileOperation(ref op) == 0 && !op.fAnyOperationsAborted;
         }
 
+        [StructLayout(LayoutKind.Sequential)] private struct BinInfo { public int cbSize; public long i64Size, i64NumItems; }
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern int SHQueryRecycleBin(string root, ref BinInfo info);
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)] private static extern int SHEmptyRecycleBin(IntPtr hwnd, string root, uint flags);
+
+        /// <summary>How much is sitting in the Recycle Bin, on every drive.</summary>
+        public static long BinSize()
+        {
+            var b = new BinInfo { cbSize = Marshal.SizeOf<BinInfo>() };
+            try { return SHQueryRecycleBin(null, ref b) == 0 ? b.i64Size : 0; } catch { return 0; }
+        }
+
+        /// <summary>Empties the Recycle Bin for good. The page asks first.</summary>
+        public static bool EmptyBin() { try { return SHEmptyRecycleBin(IntPtr.Zero, null, 0x1 | 0x2 | 0x4) == 0; } catch { return false; } }
+
         private static string SteamDownloading()
         {
             string root = Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Valve\Steam", "SteamPath", null) as string;

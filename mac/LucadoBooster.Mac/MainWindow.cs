@@ -41,6 +41,7 @@ namespace LucadoBooster.Mac
             brand.Margin = new Thickness(4, 0, 0, 18);
             side.Children.Add(brand);
             AddNav(side, "◉  Monitor", Monitor);
+            AddNav(side, "🎮  Play", Play);
             AddNav(side, "⚡  Boost", Boost);
             AddNav(side, "✦  Clean up", Clean);
             AddNav(side, "⇅  Network", Network);
@@ -137,6 +138,43 @@ namespace LucadoBooster.Mac
                 Ui.Card(Ui.Stack(6, Ui.H2("Busiest right now"), new Grid { ColumnDefinitions = new ColumnDefinitions("*,80,90"), Children = { Ui.P("App", Ui.Muted, 11), Ui.P("CPU", Ui.Muted, 11).Col(1), Ui.P("Memory", Ui.Muted, 11).Col(2) } }, top)));
         }
 
+        // Everyday apps that are fine to close before a game. Matched by id, so they're found in any language.
+        private static readonly HashSet<string> Usual = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "com.apple.mail", "com.apple.MobileSMS", "com.apple.Photos", "com.apple.iCal", "com.apple.Notes", "com.apple.reminders", "com.apple.Maps", "com.apple.news", "com.apple.stocks", "com.apple.TV", "com.apple.podcasts", "com.apple.Preview",
+            "com.microsoft.Word", "com.microsoft.Excel", "com.microsoft.Powerpoint", "com.microsoft.teams2", "com.microsoft.Outlook", "com.tinyspeck.slackmacgap", "us.zoom.xos", "com.apple.iWork.Pages", "com.apple.iWork.Numbers", "com.apple.iWork.Keynote"
+        };
+
+        // ================= Play =================
+        private Control Play()
+        {
+            var list = new StackPanel { Spacing = 6 };
+            var msg = Ui.P("Pick a game. Lucado Booster closes the everyday apps you leave checked below, keeps the Mac awake, then starts it through Steam.");
+            var close = new CheckBox { Content = "Close everyday apps first (Mail, Messages, Photos, Office and so on)", IsChecked = true, Foreground = Ui.Text };
+            var stay = new CheckBox { Content = "Keep the Mac awake while I play", IsChecked = true, Foreground = Ui.Text };
+            var games = MacSystem.SteamGames();
+            if (games.Count == 0) list.Children.Add(Ui.P("No Steam games found on this Mac yet. Install one in Steam and it shows up here."));
+            foreach (var game in games)
+            {
+                var go = Ui.Btn("Boost and play", true);
+                go.Click += async (_, _) =>
+                {
+                    go.IsEnabled = false; int n = 0;
+                    if (close.IsChecked == true) foreach (var a in (await MacSystem.OpenAppsAsync()).Where(a => Usual.Contains(a.Id))) { await MacSystem.QuitAppAsync(a.Id); n++; }
+                    if (stay.IsChecked == true) StartAwake();
+                    Sh.Open("steam://rungameid/" + game.Id);
+                    msg.Text = $"Starting {game.Name}{(n > 0 ? $". Closed {n} app{(n == 1 ? "" : "s")} first" : "")}. Play in full screen so macOS turns on Game Mode."; msg.Foreground = Ui.Good;
+                    await Task.Delay(3000); go.IsEnabled = true;
+                };
+                var g = new Grid { ColumnDefinitions = new ColumnDefinitions("*,90,Auto") };
+                g.Children.Add(new TextBlock { Text = game.Name, Foreground = Ui.Text, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis });
+                g.Children.Add(new TextBlock { Text = game.Size > 0 ? Cleaner.Size(game.Size) : "", Foreground = Ui.Muted, VerticalAlignment = VerticalAlignment.Center }.Col(1));
+                g.Children.Add(go.Col(2));
+                list.Children.Add(new Border { Background = Ui.Track, CornerRadius = new CornerRadius(10), Padding = new Thickness(14, 9), Child = g });
+            }
+            return Ui.Stack(0, Ui.H1("Play"), msg.With(new Thickness(0, 0, 0, 14)), Ui.Card(Ui.Stack(6, close, stay)), Ui.Card(Ui.Stack(10, Ui.H2("Your Steam games"), list)));
+        }
+
         // ================= Boost =================
         private Control Boost()
         {
@@ -150,11 +188,10 @@ namespace LucadoBooster.Mac
                 appsMsg.Text = "Looking for open apps…";
                 var list = await MacSystem.OpenAppsAsync();
                 apps.Children.Clear(); picks.Clear();
-                string[] usual = { "Mail", "Messages", "Photos", "Music", "Calendar", "Notes", "Reminders", "Maps", "News", "Stocks", "TV", "Podcasts", "Microsoft Word", "Microsoft Excel", "Microsoft PowerPoint", "Microsoft Teams", "Slack", "Zoom.us" };
-                foreach (string a in list)
+                foreach (var a in list)
                 {
-                    var cb = new CheckBox { Content = a, IsChecked = usual.Contains(a), Foreground = Ui.Text };
-                    picks[a] = cb; apps.Children.Add(cb);
+                    var cb = new CheckBox { Content = a.Name, IsChecked = Usual.Contains(a.Id), Foreground = Ui.Text };
+                    picks[a.Id] = cb; apps.Children.Add(cb);
                 }
                 appsMsg.Text = list.Count == 0 ? "No other apps open (or macOS hasn't allowed Lucado Booster to see them yet. Click Refresh and choose OK)." : "Close what you don't need while you play. Each app is asked to quit normally, so nothing unsaved gets lost.";
             }
@@ -244,12 +281,15 @@ namespace LucadoBooster.Mac
             async Task scan()
             {
                 go.IsEnabled = false; total.Text = "Scanning…";
-                await Cleaner.ScanAsync(spots);
-                foreach (var b in boxes) b.size.Text = b.spot.Files == 0 ? "Clean" : Cleaner.Size(b.spot.Size);
+                var on = boxes.Where(b => b.spot.OnByDefault || b.cb.IsChecked == true).ToList();
+                await Cleaner.ScanAsync(on.Select(b => b.spot));
+                foreach (var b in on) b.size.Text = b.spot.Files == 0 ? "Clean" : Cleaner.Size(b.spot.Size);
                 sum(); go.IsEnabled = true;
             }
             foreach (var b in boxes) b.cb.IsCheckedChanged += (_, _) => sum();
             go.Click += (_, _) => { go.IsVisible = false; confirm.IsVisible = cancel.IsVisible = true; msg.Text = "This deletes the checked files for good. Apps rebuild their caches as they need them."; msg.Foreground = Ui.Warn; };
+            // Looking inside Downloads makes macOS ask for permission, so it's only scanned once it's checked.
+            foreach (var b in boxes.Where(x => !x.spot.OnByDefault)) { b.size.Text = "Check to scan"; b.cb.IsCheckedChanged += async (_, _) => { if (b.cb.IsChecked == true && b.spot.Files == 0) { b.size.Text = "…"; await Cleaner.ScanAsync([b.spot]); b.size.Text = b.spot.Files == 0 ? "Clean" : Cleaner.Size(b.spot.Size); sum(); } }; }
             cancel.Click += (_, _) => { go.IsVisible = true; confirm.IsVisible = cancel.IsVisible = false; msg.Text = ""; };
             confirm.Click += async (_, _) =>
             {
@@ -259,10 +299,40 @@ namespace LucadoBooster.Mac
                 msg.Text = $"Freed {Cleaner.Size(freed)}. Anything an app had open was left alone."; msg.Foreground = Ui.Good;
                 await scan();
             };
-            trash.Click += async (_, _) => { trash.IsEnabled = false; await Cleaner.EmptyTrashAsync(); msg.Text = "Trash emptied."; msg.Foreground = Ui.Good; trash.IsEnabled = true; };
+bool sureTrash = false;
+            trash.Click += async (_, _) =>
+            {
+                if (!sureTrash) { sureTrash = true; trash.Content = "Empty it for good?"; await Task.Delay(4000); sureTrash = false; trash.Content = "Empty the Trash"; return; }
+                sureTrash = false; trash.IsEnabled = false; await Cleaner.EmptyTrashAsync(); msg.Text = "Trash emptied."; msg.Foreground = Ui.Good; trash.IsEnabled = true;
+            };
             _ = scan();
             return Ui.Stack(0, Ui.H1("Clean up"), Ui.P("Clear out junk your Mac doesn't need. Your documents, photos and settings are never touched.").With(new Thickness(0, 0, 0, 14)),
-                Ui.Card(Ui.Stack(10, total, rows, Ui.Row(go, confirm, cancel, trash), msg)));
+                Ui.Card(Ui.Stack(10, total, rows, Ui.Row(go, confirm, cancel, trash), msg)),
+                BigFiles());
+        }
+
+        private static Control BigFiles()
+        {
+            var list = new StackPanel { Spacing = 6 };
+            var find = Ui.Btn("Find big files");
+            find.Click += async (_, _) =>
+            {
+                find.IsEnabled = false; list.Children.Clear(); list.Children.Add(Ui.P("Looking through your folders…"));
+                var big = await Cleaner.BiggestAsync();
+                list.Children.Clear();
+                if (big.Count == 0) list.Children.Add(Ui.P("Nothing over 100 MB in your folders."));
+                foreach (var (path, size) in big)
+                {
+                    var show = Ui.Btn("Show in Finder"); show.Padding = new Thickness(10, 4); show.Click += (_, _) => _ = Sh.RunAsync("/usr/bin/open", "-R", path);
+                    var g = new Grid { ColumnDefinitions = new ColumnDefinitions("80,*,Auto") };
+                    g.Children.Add(new TextBlock { Text = Cleaner.Size(size), Foreground = Ui.Accent, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+                    var name = Ui.Stack(1, new TextBlock { Text = System.IO.Path.GetFileName(path), Foreground = Ui.Text, TextTrimming = TextTrimming.CharacterEllipsis }, new TextBlock { Text = System.IO.Path.GetDirectoryName(path), Foreground = Ui.Muted, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis });
+                    g.Children.Add(name.Col(1)); g.Children.Add(show.Col(2));
+                    list.Children.Add(new Border { Background = Ui.Track, CornerRadius = new CornerRadius(9), Padding = new Thickness(12, 8), Child = g });
+                }
+                find.IsEnabled = true;
+            };
+            return Ui.Card(Ui.Stack(10, Ui.H2("Big files"), Ui.P("Lists the largest files in Downloads, Movies, Documents, Desktop and Music. It only looks: what goes is up to you."), list, Ui.Row(find)));
         }
 
         // ================= Network =================

@@ -54,6 +54,28 @@ namespace LucadoBooster.Mac
             }
         });
 
+        /// <summary>The biggest files in your home folder, for the "what's eating my disk" question. Only looks; never deletes. Library and hidden folders are left out.</summary>
+        public static Task<List<(string path, long size)>> BiggestAsync(int top = 15) => Task.Run(() =>
+        {
+            var big = new PriorityQueue<string, long>();
+            var opts = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.Hidden };
+            foreach (string name in new[] { "Downloads", "Movies", "Documents", "Desktop", "Music", "Games", "Applications" })
+            {
+                string dir = H(name);
+                if (!Directory.Exists(dir)) continue;
+                try
+                {
+                    foreach (var f in new DirectoryInfo(dir).EnumerateFiles("*", opts))
+                        try { if (f.Length > 100L << 20) { big.Enqueue(f.FullName, f.Length); if (big.Count > top) big.Dequeue(); } } catch { }
+                }
+                catch { }
+            }
+            var list = new List<(string, long)>();
+            while (big.TryDequeue(out string p, out long l)) list.Add((p, l));
+            list.Reverse();
+            return list;
+        });
+
         /// <summary>Deletes what it can; files in use or protected are skipped. Returns bytes freed.</summary>
         public static Task<long> CleanAsync(IEnumerable<CleanSpot> spots) => Task.Run(() =>
         {

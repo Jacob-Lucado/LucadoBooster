@@ -162,7 +162,15 @@ namespace LucadoBooster.Core
                 Directory.CreateDirectory(Dir);
                 if (File.Exists(FilePath)) State = JsonSerializer.Deserialize<AppState>(File.ReadAllText(FilePath)) ?? new AppState();
             }
-            catch { State = new AppState(); }
+            catch
+            {
+                // an unreadable file is kept next to the new one, since it holds what's needed to undo things
+                try { File.Copy(FilePath, FilePath + ".broken", true); } catch { }
+                State = new AppState();
+            }
+            // reading from the file drops the "upper and lower case are the same" rule for folder names, so put it back
+            State.Profiles = new Dictionary<string, GameProfile>(State.Profiles ?? new(), StringComparer.OrdinalIgnoreCase);
+            State.Skipped = new HashSet<string>(State.Skipped ?? new(), StringComparer.OrdinalIgnoreCase);
         }
 
         public static void Save()
@@ -174,7 +182,8 @@ namespace LucadoBooster.Core
                     Directory.CreateDirectory(Dir);
                     // Keep the files small: the last 60 sessions and 400 changes are plenty.
                     if (State.Sessions.Count > 60) State.Sessions.RemoveRange(0, State.Sessions.Count - 60);
-                    if (State.Journal.Count > 400) State.Journal.RemoveRange(0, State.Journal.Count - 400);
+                    // Only changes that were already put back are dropped. One still in effect holds the old value, and undo needs it however old it is.
+                    for (int i = 0, extra = State.Journal.Count - 400; i < State.Journal.Count && extra > 0;) if (State.Journal[i].Reverted) { State.Journal.RemoveAt(i); extra--; } else i++;
                     if (State.Benchmarks.Count > 40) State.Benchmarks.RemoveRange(0, State.Benchmarks.Count - 40);
                     if (State.NetRuns.Count > 40) State.NetRuns.RemoveRange(0, State.NetRuns.Count - 40);
                     if (State.SpeedRuns.Count > 40) State.SpeedRuns.RemoveRange(0, State.SpeedRuns.Count - 40);

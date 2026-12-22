@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -15,6 +16,18 @@ namespace LucadoBooster.Mac
         {
             AppDomain.CurrentDomain.UnhandledException += (_, e) => App.Log("Crash: " + e.ExceptionObject);
             System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, e) => e.SetObserved();
+            // For support: "LucadoBooster --probe" prints what it can read from this Mac, without opening the window.
+            if (args.Contains("--probe"))
+            {
+                MacSystem.CpuPercent(); System.Threading.Thread.Sleep(1000);
+                var s = MacSystem.ReadAsync().GetAwaiter().GetResult(); var i = MacSystem.InfoAsync().GetAwaiter().GetResult();
+                Console.WriteLine($"{i.chip} | {i.model} | {i.os} | {i.cores} cores | {i.gpu}");
+                Console.WriteLine($"cpu {s.Cpu:0.0}% | memory {Cleaner.Size(s.MemUsed)} of {Cleaner.Size(s.MemTotal)} (free {s.MemFreePct}%) | disk {Cleaner.Size(s.DiskFree)} free of {Cleaner.Size(s.DiskTotal)} | battery {s.Battery}");
+                Console.WriteLine("top: " + string.Join(", ", s.Top.Take(4).Select(x => $"{x.name} {x.cpu}%")));
+                Console.WriteLine("apps: " + string.Join(", ", MacSystem.OpenAppsAsync().GetAwaiter().GetResult().Select(a => a.Name + " (" + a.Id + ")")));
+                Console.WriteLine("steam games: " + MacSystem.SteamGames().Count);
+                return;
+            }
             AppBuilder.Configure<App>().UsePlatformDetect().WithInterFont().LogToTrace().StartWithClassicDesktopLifetime(args);
         }
     }

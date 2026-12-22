@@ -67,7 +67,14 @@ namespace LucadoBooster
             else Add(Card(Stack(H2("Pick a drive and scan it"), Sub("The scan only reads. It lists the biggest folders, the biggest files and which file types take the space, so cleaning is a decision instead of a guess."))));
 
             // safe cleanup
-            var head2 = new DockPanel(); var refresh = Btn("Measure sizes", () => { _junk = Cleaner.Find(); Render(); }, false, true); DockPanel.SetDock(refresh, Dock.Right); head2.Children.Add(refresh);
+            var head2 = new DockPanel(); var refresh = Btn("Measure sizes", () => { _junk = Cleaner.Find(); Render(); }, false, true); DockPanel.SetDock(refresh, Dock.Right);
+            long bin = Cleaner.BinSize();
+            if (bin > 0)
+            {
+                var empty = Btn($"Empty Recycle Bin ({Cleaner.Pretty(bin)})", () => { if (Confirm($"Delete everything in the Recycle Bin for good? That's {Cleaner.Pretty(bin)}, and it can't be undone.")) { Toast(Cleaner.EmptyBin() ? $"Recycle Bin emptied. {Cleaner.Pretty(bin)} is free again." : "Windows couldn't empty the Recycle Bin right now."); Render(); } }, false, true);
+                empty.Margin = new Thickness(0, 0, 8, 0); DockPanel.SetDock(empty, Dock.Right); head2.Children.Add(refresh); head2.Children.Add(empty);
+            }
+            else head2.Children.Add(refresh);
             head2.Children.Add(T("SAFE CLEANUP  ·  RECYCLE BIN, ALWAYS", 11.5, "Muted", FontWeights.Bold, new Thickness(0, 6, 0, 0)));
             Add(head2); Add(new Border { Height = 8 });
             _junk ??= Cleaner.Find();

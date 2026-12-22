@@ -155,7 +155,7 @@ namespace LucadoBooster.Core
         {
             var li = new LastInput { cbSize = (uint)Marshal.SizeOf<LastInput>() };
             if (!GetLastInputInfo(ref li)) return;
-            double idleMin = (Environment.TickCount - li.dwTime) / 60000.0;
+            double idleMin = unchecked((uint)Environment.TickCount - li.dwTime) / 60000.0;
             const string Saver = "a1841308-3541-4fab-bc81-f71556f20b4a";
             if (Store.State.IdlePowerSaver && Autopilot.Current == null && idleMin >= Store.State.IdleMinutes && _idlePlanBefore == null)
             {
