@@ -14,7 +14,7 @@
                             <TextBlock Text="Lucado Booster" FontSize="17" FontWeight="Bold" Foreground="{StaticResource Brand}" />
                             <TextBlock x:Name="Ver" Text="" FontSize="11" Foreground="{StaticResource Muted}" Margin="8,4,0,0" />
                         </StackPanel>
-                        <TextBlock x:Name="Machine" Text="" FontSize="11.5" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" MaxWidth="330" />
+                        <TextBlock x:Name="Machine" Text="" FontSize="11.5" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" MaxWidth="330" />
                     </StackPanel>
                 </StackPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
