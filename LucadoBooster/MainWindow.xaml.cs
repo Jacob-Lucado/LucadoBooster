@@ -105,11 +105,14 @@ namespace LucadoBooster
             Render();
         }
 
+        public Exception LastProblem;
         public void Render()
         {
             _live.Clear();
             Overlays.Preview = _page == "overlay" && IsVisible;
             Page.Children.Clear();
+            try
+            {
             switch (_page)
             {
                 case "pilot": PilotPage(); break;
@@ -127,6 +130,13 @@ namespace LucadoBooster
                 case "system": SystemPage(); break;
                 case "settings": SettingsPage(); break;
                 default: HomePage(); break;
+            }
+            }
+            catch (Exception e)
+            {
+                // one broken page says so and leaves the rest of the app alone
+                App.Note(e); LastProblem = e;
+                Add(Card(Stack(H2("This page couldn't open"), Sub(e.Message), Row(Btn("Try again", Render, true), Btn("Open the log", () => Open(App.LogFile))))));
             }
             UpdateBadges();
         }
@@ -237,7 +247,9 @@ namespace LucadoBooster
             foreach (var (id, _, _) in Pages)
             {
                 string note = "ok";
+                LastProblem = null;
                 try { Go(id); } catch (Exception e) { note = e.ToString(); }
+                if (LastProblem != null) note = LastProblem.ToString();
                 await Task.Delay(2500);
                 try
                 {
@@ -251,10 +263,13 @@ namespace LucadoBooster
                 System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "log.txt"), $"{id}: {note}\n");
             }
             // count this app's own frames for a few seconds: proof that frame counting works on this PC
-            Frames.Watch(Environment.ProcessId); await Task.Delay(6000);
+            Frames.Watch(Environment.ProcessId);
+            var spin = new Border { Width = 40, Height = 40, Background = B("Accent"), RenderTransform = new RotateTransform() }; Page.Children.Insert(0, spin);
+            ((RotateTransform)spin.RenderTransform).BeginAnimation(RotateTransform.AngleProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 3600, TimeSpan.FromSeconds(12)));
+            await Task.Delay(8000);
             var seen = string.Join(", ", Frames.Seen().OrderByDescending(x => x.Value).Take(6).Select(x => { try { return Process.GetProcessById(x.Key).ProcessName + "=" + x.Value; } catch { return x.Key + "=" + x.Value; } }));
             var m = Standby.Read();
-            System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "log.txt"), $"frames: listening={Frames.Listening} now={Frames.Now()} seen: {seen} problem: {Frames.Problem}\nstandby: {m}\nservices: {string.Join(", ", Services.All.Select(x => x.id + "=" + Services.Running(x.id)))}\nping: {LivePing.Now} ms {LivePing.Loss}% lost\nhotkeys taken: {string.Join(",", Overlays.Taken)}\ntweaks: {string.Join(", ", Tweaks.All.Where(t => t.Fits()).Select(t => t.Id + (t.Applied ? "=on" : "")))}\n");
+            System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "log.txt"), $"frames: listening={Frames.Listening} now={Frames.Now()} session={Frames.Session()} seen: {seen} problem: {Frames.Problem}\nstandby: {m}\nservices: {string.Join(", ", Services.All.Select(x => x.id + "=" + Services.Running(x.id)))}\nping: {LivePing.Now} ms {LivePing.Loss}% lost\nhotkeys taken: {string.Join(",", Overlays.Taken)}\ntweaks: {string.Join(", ", Tweaks.All.Where(t => t.Fits()).Select(t => t.Id + (t.Applied ? "=on" : "")))}\n");
             // turn every safe tweak on, check it took, then put it all back and check that too
             var safe = Tweaks.All.Where(t => t.Fits() && !t.Locked && !t.Applied && t.Category != "GPU and display").ToList();
             foreach (var t in safe) { string err = Tweaks.ApplyOne(t); bool on = t.Applied; string back = Tweaks.RevertOne(t); System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "log.txt"), $"tweak {t.Id}: {(err == null && on && back == null && !t.Applied ? "ok" : $"PROBLEM apply={err} on={on} back={back} after={t.Applied}")}\n"); }

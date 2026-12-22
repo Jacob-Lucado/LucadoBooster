@@ -140,7 +140,7 @@ namespace LucadoBooster.Core
                 new Tweak { Id = "plan-ultimate", Name = "Add the Ultimate Performance plan", Category = P, Risk = Risk.Safe, Impact = Impact.Medium, Admin = true,
                     Why = "Windows hides a plan built for workstations that removes the last few power-saving delays. This adds it to your list (it doesn't switch to it) so the power mode slider and autopilot can use it.",
                     IsOn = () => Native.PowerCfg("/list").Contains(Booster.Ultimate, StringComparison.OrdinalIgnoreCase),
-                    Apply = () => Native.PowerCfg($"/duplicatescheme {Booster.Ultimate} {Booster.Ultimate}") },
+                    Apply = () => { Store.State.Journal.Add(new Change { Kind = "planadd", Group = "plan-ultimate", Target = Booster.Ultimate, Before = "not there", After = "added", Label = "Ultimate Performance plan added" }); Store.Save(); Native.PowerCfg($"/duplicatescheme {Booster.Ultimate} {Booster.Ultimate}"); } },
                 Power("cores-unpark", "Unpark every CPU core", P, Risk.Moderate, Impact.Medium, "Windows parks cores it thinks are idle and wakes them when work shows up. Games spread work in short bursts, so the wake-up shows as hitches.", Sub, "0cc5b647-c1df-4637-891a-dec35c318583", 100),
                 Power("cpu-min", "Keep the CPU at full speed", P, Risk.Moderate, Impact.Medium, "Sets the lowest processor state to 100%, so the clock never drops between frames. Uses more power and heat at idle.", Sub, "893dee8e-2bef-41e0-89c6-b55d0929964c", 100),
                 Power("cpu-max", "Let the CPU reach its top speed", P, Risk.Safe, Impact.High, "Some plans and laptop tools cap the processor at 99% or lower, which quietly turns boost off. This puts the cap back at 100%.", Sub, "bc5038f7-23e0-4960-96da-33abaf5935ec", 100),
@@ -298,8 +298,9 @@ namespace LucadoBooster.Core
         public static string ApplyOne(Tweak t)
         {
             if (t.Locked) return "Needs administrator rights. Restart Lucado Booster as administrator to change it.";
-            try { t.Apply(); return null; } catch (Exception e) { return e.Message; }
+            try { t.Apply(); } catch (Exception e) { return e.Message; }
             finally { Tweak.Generation++; }
+            return t.Applied || t.Restart ? null : "Windows didn't take this one on this PC. Some laptops and virtual machines don't offer the setting.";
         }
 
         /// <summary>Puts back everything one tweak changed, newest first.</summary>
@@ -326,6 +327,10 @@ namespace LucadoBooster.Core
                 case "reg": RestoreReg(c); break;
                 case "powerplan": if (!string.IsNullOrEmpty(c.Before)) Native.PowerCfg("/setactive " + c.Before); break;
                 case "cmd": if (c.Target.StartsWith("powercfg") && !string.IsNullOrEmpty(c.Before)) { Native.PowerCfg(c.Before); Native.PowerCfg("/setactive scheme_current"); } break;
+                case "planadd":
+                    // Windows won't delete the plan that's in use, so step back to High performance first
+                    if (Native.PowerCfg("/getactivescheme").Contains(c.Target, StringComparison.OrdinalIgnoreCase)) Native.PowerCfg("/setactive " + Booster.High);
+                    Native.PowerCfg("/delete " + c.Target); break;
                 case "gpupref": Booster.RestoreGpu(c); break;
                 case "service": Services.Start(c.Target); break;
                 case "timer": Native.HoldFastTimer(false); break;

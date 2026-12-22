@@ -42,7 +42,7 @@ namespace LucadoBooster
                     Row(Btn(openNow.Count == 0 ? "All set" : $"Apply {openNow.Count}", () => { int n = openNow.Count(t => Tweaks.ApplyOne(t) == null); Toast($"{b.Name}: applied {n}."); Render(); }, b.Name == suggested, true)));
                 var c = Card(s, new Thickness(0, 0, 12, 12), 14); c.Width = 236;
                 if (b.Name == suggested) c.BorderBrush = B("Good");
-                ((Button)((StackPanel)s.Children[^1]).Children[0]).IsEnabled = openNow.Count > 0;
+                ((Button)((Panel)s.Children[^1]).Children[0]).IsEnabled = openNow.Count > 0;
                 bundles.Children.Add(c);
             }
             Add(bundles);

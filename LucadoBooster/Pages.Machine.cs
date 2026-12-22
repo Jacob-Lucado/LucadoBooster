@@ -253,7 +253,7 @@ namespace LucadoBooster
             foreach (var c in Enumerable.Reverse(all).Take(150))
             {
                 var d = new DockPanel();
-                if (!c.Reverted && c.Kind is "reg" or "powerplan" or "cmd" or "fsutil" or "gpupref" or "service")
+                if (!c.Reverted && c.Kind is "reg" or "powerplan" or "cmd" or "fsutil" or "gpupref" or "service" or "planadd")
                 {
                     var b = Btn("Revert", () => { try { Tweaks.Undo(c); c.Reverted = true; Store.Save(); Toast($"Reverted: {c.Label}"); } catch (Exception e) { Toast(e.Message); } Render(); }, false, true);
                     DockPanel.SetDock(b, Dock.Right); b.VerticalAlignment = VerticalAlignment.Center; d.Children.Add(b);
@@ -277,15 +277,8 @@ namespace LucadoBooster
                 Card(Stack(Label("Memory"), KV("Installed", Hw.Memory), KV("Sticks", Hw.MemorySticks > 0 ? Hw.MemorySticks.ToString() : "?"), KV("Speed", Hw.MemorySpeed > 0 ? $"{Hw.MemorySpeed} MT/s" : "?"), KV("In use now", $"{Live.RamUsedGb:0.0} of {Live.RamTotalGb:0.0} GB")), new Thickness(0, 0, 12, 12)),
                 Card(Stack(Label("Windows"), KV("Version", Hw.Windows), KV("Rights", Native.IsAdmin ? "Administrator" : "Standard user"), KV("Power", SystemInformation.OnBattery ? $"Battery {SystemInformation.BatteryPercent}%" : Hw.HasBattery ? "Plugged in" : "Mains"), KV("Network", Net.Adapter())), new Thickness(0, 0, 0, 12))));
             Add(Card(Stack(Label("Drives"), Stack(DriveInfo.GetDrives().Where(d => d.IsReady).Select(d => (UIElement)KV($"{d.Name} {d.VolumeLabel} ({d.DriveFormat})", $"{Hw.Size(d.AvailableFreeSpace)} free of {Hw.Size(d.TotalSize)}")).ToArray()))));
-            Add(Row(Btn("Re-read the machine", () => { Hw.Read(); Render(); }), Btn("Copy a report", () => { Clipboard.SetText(Report()); Toast("System report copied. Paste it wherever you need it."); }), Btn("Open the data folder", () => Open(Store.Dir))));
+            Add(Row(Btn("Re-read the machine", () => { Hw.Read(); Render(); }), Btn("Open the data folder", () => Open(Store.Dir))));
         }
-
-        private static string Report() => string.Join(Environment.NewLine, new[]
-        {
-            $"Lucado Booster {Updater.CurrentText} system report ({DateTime.Now:yyyy-MM-dd HH:mm})", $"CPU: {Hw.Cpu} ({(Hw.Hybrid ? $"{Hw.PCores}P+{Hw.ECores}E" : $"{Hw.Physical}C")}/{Hw.Logical}T)", $"GPU: {Hw.Gpu} driver {Hw.GpuDriver}",
-            $"Memory: {Hw.Memory}", $"Display: {Hw.Display}", $"Windows: {Hw.Windows}", $"System disk: {Hw.SystemDisk}",
-            $"Tweaks on: {string.Join(", ", Tweaks.All.Where(t => t.Fits() && t.Applied).Select(t => t.Name))}"
-        });
 
         // =============== Settings ===============
         private void SettingsPage()

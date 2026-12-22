@@ -14,9 +14,25 @@ namespace LucadoBooster
         private MainWindow _window;
         private System.Threading.Timer _live;
 
+        public static string LogFile => System.IO.Path.Combine(Store.Dir, "problems.log");
+        /// <summary>Writes a problem down so it can be looked at later. The log starts over once it passes half a megabyte.</summary>
+        public static void Note(Exception e)
+        {
+            try
+            {
+                System.IO.Directory.CreateDirectory(Store.Dir);
+                if (System.IO.File.Exists(LogFile) && new System.IO.FileInfo(LogFile).Length > 512 * 1024) System.IO.File.Delete(LogFile);
+                System.IO.File.AppendAllText(LogFile, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} v{Updater.CurrentText}\n{e}\n\n");
+            }
+            catch { }
+        }
+
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+            // a mistake in one button shouldn't close the app in the middle of someone's game
+            DispatcherUnhandledException += (_, x) => { Note(x.Exception); x.Handled = _window != null; };
+            AppDomain.CurrentDomain.UnhandledException += (_, x) => { if (x.ExceptionObject is Exception ex) Note(ex); };
             // after an update, the old copy may still be closing: give it a moment before claiming the single-copy lock
             int wi = Array.IndexOf(e.Args, "--wait");
             if (wi >= 0 && wi + 1 < e.Args.Length && int.TryParse(e.Args[wi + 1], out int oldPid))
