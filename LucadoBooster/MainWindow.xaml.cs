@@ -25,9 +25,9 @@ namespace LucadoBooster
 
         private static readonly (string id, string label, string section)[] Pages =
         {
-            ("home", "⌂  Dashboard", "Monitor"), ("pilot", "⚡  Autopilot", "Monitor"), ("overlay", "◫  Overlay", "Monitor"), ("procs", "≡  Processes", "Monitor"), ("sessions", "∿  Sessions", "Monitor"), ("bench", "▮  Benchmark", "Monitor"), ("net", "◎  Network", "Monitor"),
+            ("home", "⌂  Dashboard", "Monitor"), ("pilot", "⚡  Autopilot", "Monitor"), ("overlay", "◫  Overlay", "Monitor"), ("procs", "≡  Processes", "Monitor"), ("sessions", "∿  Sessions", "Monitor"), ("play", "◷  Play time", "Monitor"), ("bench", "▮  Benchmark", "Monitor"), ("net", "◎  Network", "Monitor"),
             ("tweaks", "⚙  Tweaks", "Tune"), ("games", "🎮  Games", "Tune"), ("startup", "⏻  Startup apps", "Tune"),
-            ("storage", "▤  Storage", "Machine"), ("drivers", "⬆  Drivers", "Machine"), ("journal", "↺  Changes", "Machine"), ("system", "▣  System", "Machine"), ("settings", "☰  Settings", "Machine")
+            ("storage", "▤  Storage", "Machine"), ("drivers", "⬆  Drivers", "Machine"), ("journal", "↺  Changes", "Machine"), ("system", "▣  System", "Machine"), ("settings", "☰  Settings", "Machine"), ("help", "?  Help", "Machine")
         };
 
         // power modes, slowest to fastest, by Windows' plan ids
@@ -100,6 +100,7 @@ namespace LucadoBooster
         public void Go(string id)
         {
             _page = id;
+            HelpDesk.Page = Pages.First(p => p.id == id).label.Split("  ", 2)[^1]; HelpDesk.Note($"Page: {HelpDesk.Page}");
             if (_navButtons.TryGetValue(id, out var r) && r.IsChecked != true) r.IsChecked = true;
             Scroller.ScrollToTop();
             Render();
@@ -119,6 +120,8 @@ namespace LucadoBooster
                 case "overlay": OverlayPage(); break;
                 case "procs": ProcessesPage(); break;
                 case "sessions": SessionsPage(); break;
+                case "play": PlayPage(); break;
+                case "help": HelpPage(); break;
                 case "bench": BenchPage(); break;
                 case "net": NetPage(); break;
                 case "tweaks": TweaksPage(); break;
@@ -210,6 +213,7 @@ namespace LucadoBooster
         {
             var actions = new List<(string name, Action run)>();
             foreach (var p in Pages) actions.Add(("Go to " + p.label.Substring(3).Trim(), () => Go(p.id)));
+            actions.Add(("Report a problem or ask for help", () => Go("help")));
             actions.Add(("Boost now", BoostNow));
             actions.Add(("Free memory", () => Toast($"Freed {Hw.Size(Math.Max(0, Memory.TrimAll()))} of memory.")));
             actions.Add(("Undo everything Lucado Booster changed", () => { int n = Booster.UndoAll(); Toast($"Put back {n} session change(s)."); }));

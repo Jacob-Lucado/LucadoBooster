@@ -22,7 +22,7 @@ namespace LucadoBooster
             {
                 System.IO.Directory.CreateDirectory(Store.Dir);
                 if (System.IO.File.Exists(LogFile) && new System.IO.FileInfo(LogFile).Length > 512 * 1024) System.IO.File.Delete(LogFile);
-                System.IO.File.AppendAllText(LogFile, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} v{Updater.CurrentText}\n{e}\n\n");
+                HelpDesk.Note($"Problem: {e.GetType().Name}: {e.Message}"); System.IO.File.AppendAllText(LogFile, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} v{Updater.CurrentText}\n{e}\n\n");
             }
             catch { }
         }
@@ -32,7 +32,7 @@ namespace LucadoBooster
             base.OnStartup(e);
             // a mistake in one button shouldn't close the app in the middle of someone's game
             DispatcherUnhandledException += (_, x) => { Note(x.Exception); x.Handled = _window != null; };
-            AppDomain.CurrentDomain.UnhandledException += (_, x) => { if (x.ExceptionObject is Exception ex) Note(ex); };
+            AppDomain.CurrentDomain.UnhandledException += (_, x) => { if (x.ExceptionObject is Exception ex) { Note(ex); if (x.IsTerminating) HelpDesk.Crashed(ex); } };
             // after an update, the old copy may still be closing: give it a moment before claiming the single-copy lock
             int wi = Array.IndexOf(e.Args, "--wait");
             if (wi >= 0 && wi + 1 < e.Args.Length && int.TryParse(e.Args[wi + 1], out int oldPid))
@@ -53,6 +53,11 @@ namespace LucadoBooster
             Updater.Start();
             Balancer.Start();
             Overlays.Start();
+            PlayTime.Start();
+            PlayTime.Nudge += (title, text) => Dispatcher.BeginInvoke(() => LucadoBooster.Nudge.Show(title, text));
+            HelpDesk.Note($"Opened Lucado Booster {Updater.CurrentText}");
+            HelpDesk.Answered += what => Dispatcher.BeginInvoke(() => _tray?.ShowBalloonTip(5000, "Support answered you", $"{what}. Open Lucado Booster, Help to read it.", Forms.ToolTipIcon.None));
+            HelpDesk.Start();
 
             _tray = new Forms.NotifyIcon { Text = "Lucado Booster", Visible = true, Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath) };
             var menu = new Forms.ContextMenuStrip();
@@ -70,7 +75,7 @@ namespace LucadoBooster
             if (e.Args.Contains("--updated")) _tray.ShowBalloonTip(4000, "Lucado Booster updated", $"You're on version {Updater.CurrentText}.", Forms.ToolTipIcon.None);
 
             bool tray = e.Args.Contains("--tray") || Store.State.StartMinimized && e.Args.Contains("--tray");
-            if (!tray) ShowWindow();
+            if (!tray) { ShowWindow(); string crash = HelpDesk.TakeCrash(); if (crash.Length > 0) _window.ReportCrash(crash); }
 
             int shots = Array.IndexOf(e.Args, "--shots"); // for testing: a picture of every page, then quit
             if (shots >= 0 && shots + 1 < e.Args.Length) _ = _window.Shots(e.Args[shots + 1], Quit);
