@@ -67,7 +67,7 @@ namespace LucadoBooster
                 var sw = new Button { Width = 30, Height = 30, Padding = new Thickness(0), Margin = new Thickness(0, 0, 6, 6), Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)), ToolTip = hex };
                 sw.Click += (_, _) => { c.Color = hex; Set(); }; colors.Children.Add(sw);
             }
-            var own = new TextBox { Text = c.Color, Width = 90 };
+            var own = new TextBox { Text = c.Color, Width = 116 };
             own.LostFocus += (_, _) => { try { ColorConverter.ConvertFromString(own.Text); c.Color = own.Text; Set(); } catch { own.Text = c.Color; Toast("Type a color like #4ADE80."); } };
             colors.Children.Add(own);
             var frame = new Border { Child = stage, CornerRadius = new CornerRadius(10), BorderBrush = B("Line"), BorderThickness = new Thickness(1), Margin = new Thickness(20, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top };

@@ -253,6 +253,12 @@ namespace LucadoBooster
                 await Task.Delay(2500);
                 try
                 {
+                    if (id == "overlay")
+                    {
+                        var sb = System.Windows.Forms.Screen.PrimaryScreen.Bounds; using var shot = new System.Drawing.Bitmap(sb.Width, sb.Height);
+                        using (var g = System.Drawing.Graphics.FromImage(shot)) g.CopyFromScreen(0, 0, 0, 0, shot.Size);
+                        shot.Save(System.IO.Path.Combine(dir, "over-the-desktop.png"));
+                    }
                     var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)Page.ActualWidth + 40, (int)Math.Min(2600, Page.ActualHeight + 20), 96, 96, PixelFormats.Pbgra32);
                     var v = new DrawingVisual(); using (var dc = v.RenderOpen()) { dc.DrawRectangle(B("Bg"), null, new Rect(0, 0, bmp.Width, bmp.Height)); dc.DrawRectangle(new VisualBrush(Page) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(20, 10, Page.ActualWidth, Page.ActualHeight)); }
                     bmp.Render(v);
