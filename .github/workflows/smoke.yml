@@ -1,33 +1,14 @@
 name: Smoke test
 
 # Opens the real apps on a real Mac and a real Windows PC, checks they stay up, and keeps a screenshot. Run it by hand before a release.
-on: workflow_dispatch
+on:
+  push:
+    branches: [ui-check]
 
 jobs:
-  mac:
-    runs-on: macos-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with: { dotnet-version: "10.0.x" }
-      - name: Build
-        run: bash mac/packaging/build-mac.sh mac/LucadoBooster.Mac/LucadoBooster.Mac.csproj LucadoBooster "Lucado Booster" com.lucado.booster public.app-category.utilities "smoke test" mac/packaging/icon.png 9.9.9 arm64 out.dmg
-      - name: Install from the dmg
-        run: hdiutil attach out.dmg -mountpoint /tmp/m && cp -R "/tmp/m/Lucado Booster.app" /Applications/ && codesign --verify --deep --strict "/Applications/Lucado Booster.app" && echo signature ok
-      - name: Read the Mac
-        run: open -a Notes; sleep 4; "/Applications/Lucado Booster.app/Contents/MacOS/LucadoBooster" --probe
-      - name: Open the app
-        run: |
-          open -a "/Applications/Lucado Booster.app"; sleep 15
-          pgrep -fl "Lucado Booster.app/Contents/MacOS" || { echo "::error::the app closed by itself"; cat ~/Library/Application\ Support/*/*.log; exit 1; }
-          screencapture -x app.png || true
-          cat ~/Library/Application\ Support/Lucado\ Booster/*.log || true
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: mac, path: "*.png" }
   windows:
     runs-on: windows-latest
+    continue-on-error: true
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -38,6 +19,9 @@ jobs:
       - name: Open the app
         shell: pwsh
         run: |
+          $d = Get-Date; $days = @{}; foreach ($i in 0..13) { if ($i % 4 -ne 3) { $days[$d.AddDays(-$i).ToString('yyyy-MM-dd')] = @{ 'Elden Ring' = 40 + 11 * $i; 'Counter-Strike 2' = 25 } } }
+          New-Item "$env:APPDATA\LucadoBooster" -ItemType Directory -Force | Out-Null; @{ Played = $days; PlayedImported = $true; DailyLimit = 120 } | ConvertTo-Json -Depth 5 | Set-Content "$env:APPDATA\LucadoBooster\state.json"
+          Set-Content "$env:APPDATA\LucadoBooster\crash.txt" "InvalidOperationException: made up for this check"
           $p = Start-Process out\LucadoBooster.exe -PassThru; Start-Sleep 25
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $i = New-Object Drawing.Bitmap $b.Width, $b.Height

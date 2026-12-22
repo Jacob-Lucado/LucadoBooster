@@ -60,6 +60,17 @@ namespace LucadoBooster.Core
         public int StandbyBelowMb { get; set; } = 1024;
         public string PingHost { get; set; } = "1.1.1.1";
         public bool CountFrames { get; set; } = true;
+        /// <summary>Minutes played, by day and game.</summary>
+        public Dictionary<string, Dictionary<string, double>> Played { get; set; } = new();
+        public bool PlayedImported { get; set; }
+        public int BreakEvery { get; set; }
+        public int DailyLimit { get; set; }
+        public int HeatAlert { get; set; } = 88;
+        public bool DiskAlert { get; set; } = true;
+        public DateTime LastDiskAlert { get; set; } = DateTime.MinValue;
+        public string HelpKey { get; set; } = "";
+        public bool HelpUsed { get; set; }
+        public long HelpSeen { get; set; }
     }
 
     /// <summary>The numbers shown over a game.</summary>
@@ -220,6 +231,7 @@ namespace LucadoBooster.Core
             }
             // reading from the file drops the "upper and lower case are the same" rule for folder names, so put it back
             State.Profiles = new Dictionary<string, GameProfile>(State.Profiles ?? new(), StringComparer.OrdinalIgnoreCase);
+            State.Played ??= new(); State.HelpKey ??= "";
             State.Hud ??= new(); State.Crosshair ??= new(); State.Hotkeys ??= new(); State.CloseList ??= new(); State.PausedServices ??= new();
             State.Skipped = new HashSet<string>(State.Skipped ?? new(), StringComparer.OrdinalIgnoreCase);
         }
@@ -239,7 +251,8 @@ namespace LucadoBooster.Core
                     if (State.NetRuns.Count > 40) State.NetRuns.RemoveRange(0, State.NetRuns.Count - 40);
                     if (State.SpeedRuns.Count > 40) State.SpeedRuns.RemoveRange(0, State.SpeedRuns.Count - 40);
                     string tmp = FilePath + ".tmp";
-                    File.WriteAllText(tmp, JsonSerializer.Serialize(State, new JsonSerializerOptions { WriteIndented = true }));
+                    string text; lock (State.Played) text = JsonSerializer.Serialize(State, new JsonSerializerOptions { WriteIndented = true });
+                    File.WriteAllText(tmp, text);
                     File.Move(tmp, FilePath, true);
                 }
                 catch { /* a missed save is retried on the next change */ }

@@ -70,6 +70,7 @@ namespace LucadoBooster.Core
                         Store.State.LastAutoClean = DateTime.Now; Store.Save();
                     }
 
+                    PlayTime.CheckDisk();
                     if (Current == null && Store.State.DriverAutoCheck && DateTime.Now - Store.State.LastDriverCheck > TimeSpan.FromDays(7) && !_driverBusy && DateTime.Now > _driverRetry)
                     {
                         _driverBusy = true;
@@ -92,7 +93,7 @@ namespace LucadoBooster.Core
                     if (Current != null)
                     {
                         if (Gone(CurrentProcess)) { End(); Changed?.Invoke(); return; }
-                        Sample();
+                        Sample(); PlayTime.Playing(Current.Name);
                         return;
                     }
                     if (!Store.State.AutoBoost || Library.Count == 0) return;
@@ -140,6 +141,7 @@ namespace LucadoBooster.Core
             _lastSample = DateTime.Now;
             _booster = new Booster();
             _booster.Apply(p, g);
+            HelpDesk.Note($"Boosted {g.Name}");
         }
 
         private static void Sample()
@@ -174,6 +176,7 @@ namespace LucadoBooster.Core
         private static void End(bool update = true)
         {
             if (Current == null) return;
+            PlayTime.Stopped(); HelpDesk.Note($"{Current.Name} closed");
             var report = new SessionReport
             {
                 Game = Current.Name, Started = CurrentSince, Ended = DateTime.Now,
