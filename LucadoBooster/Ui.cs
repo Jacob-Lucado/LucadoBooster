@@ -63,9 +63,9 @@ namespace LucadoBooster
         }
 
         /// <summary>A row of choices where one is picked.</summary>
-        public static StackPanel Seg(IEnumerable<(string value, string label)> opts, string current, Action<string> pick)
+        public static WrapPanel Seg(IEnumerable<(string value, string label)> opts, string current, Action<string> pick)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            var row = new WrapPanel();
             string group = Guid.NewGuid().ToString("N");
             foreach (var (v, l) in opts)
             {

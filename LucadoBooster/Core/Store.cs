@@ -70,7 +70,7 @@ namespace LucadoBooster.Core
         public string Corner { get; set; } = "TopLeft";      // TopLeft, TopRight, BottomLeft, BottomRight
         public string Layout { get; set; } = "Column";       // Column, Bar
         public double Scale { get; set; } = 1;
-        public double Back { get; set; } = 0.55;             // how solid the background is
+        public double Back { get; set; } = 0.7;             // how solid the background is
         public bool Fps { get; set; } = true;
         public bool Graph { get; set; } = true;
         public bool Cpu { get; set; } = true;
