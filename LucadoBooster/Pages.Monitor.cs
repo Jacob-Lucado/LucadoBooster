@@ -77,6 +77,13 @@ namespace LucadoBooster
                 Stack(Sub("CPU load"), cpuSpark), Stack(Sub("CPU clock"), clockSpark)), Cols(2, Stack(Sub("GPU load"), gpuSpark), Stack(Sub("Memory"), ramSpark)), clockNow)));
             Grid.SetColumn(left, 0); g2.Children.Add(left);
             var right = Card(machine, new Thickness(14, 0, 0, 14)); Grid.SetColumn(right, 1); g2.Children.Add(right);
+            g2.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); g2.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            // one under the other on a narrow window
+            g2.SizeChanged += (_, e) =>
+            {
+                bool slim = e.NewSize.Width < 760; if (slim == (Grid.GetRow(right) == 1)) return;
+                Grid.SetRow(right, slim ? 1 : 0); Grid.SetColumn(right, slim ? 0 : 1); g2.ColumnDefinitions[1].Width = slim ? new GridLength(0) : new GridLength(1, GridUnitType.Star); right.Margin = new Thickness(slim ? 0 : 14, 0, 0, 14);
+            };
             Add(g2);
 
             // what's happening now
@@ -137,7 +144,7 @@ namespace LucadoBooster
         {
             Head("Processes", "What's running, heaviest first. Change a priority or cores now, or press Keep to make it stick every time that program starts.");
             var samples = new Dictionary<int, TimeSpan>(); var at = DateTime.Now;
-            var find = new TextBox { Text = _procFilter, Width = 280, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+            var find = new TextBox { Text = _procFilter, Tag = "Find a program", Width = 280, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
             var list = new StackPanel();
             find.TextChanged += (_, _) => { _procFilter = find.Text; Fill(); };
             Add(Row(find, Btn("Free memory", () => Toast($"Freed {Hw.Size(Math.Max(0, Memory.TrimAll()))} of memory.")), Btn("Refresh", Fill)));
@@ -271,7 +278,7 @@ namespace LucadoBooster
             double idx = last == null ? 0 : new Bench.Result { Single = last.CpuSingle, Multi = last.CpuMulti, MemGBs = last.MemoryGBs, DiskW = last.DiskWriteMBs, DiskR = last.DiskReadMBs, TimerMs = 1 }.Index;
             var dial = new Gauge { Caption = "Lucado index", Value = () => idx, Max = Math.Max(4000, idx * 1.2), Width = 140, Height = 140, Color = B("Purple") };
             DockPanel.SetDock(dial, Dock.Right); head.Children.Add(dial);
-            var note = new TextBox { Text = "", Width = 220, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            var note = new TextBox { Text = "", Tag = "Like: before the update", Width = 220, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             Button run = null, prove = null;
             run = Btn("Run suite", async () =>
             {
