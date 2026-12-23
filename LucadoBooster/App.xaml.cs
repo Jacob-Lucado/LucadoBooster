@@ -59,6 +59,7 @@ namespace LucadoBooster
             HelpDesk.Note($"Opened Lucado Booster {Updater.CurrentText}");
             HelpDesk.Answered += what => Dispatcher.BeginInvoke(() => _tray?.ShowBalloonTip(5000, "Support answered you", $"{what}. Open Lucado Booster, Help to read it.", Forms.ToolTipIcon.None));
             HelpDesk.Start();
+            Account.Remind += (title, text) => Dispatcher.BeginInvoke(() => LucadoBooster.Nudge.Show(title, text));
             Account.Start();
 
             _tray = new Forms.NotifyIcon { Text = "Lucado Booster", Visible = true, Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath) };

@@ -12,6 +12,7 @@ using System.Threading.Tasks;
 namespace LucadoBooster.Core
 {
     public sealed record Friend(string Name, string Slug, string Game, string Song);
+    public sealed record Squad(int Id, string Title, DateTime Starts, int Size, List<string> People, string Voice, bool CanOpen);
 
     /// <summary>
     /// The person's Steam Value Checker account, if they sign in. Their Game Junkies page can then show the game that's running, the
@@ -31,6 +32,16 @@ namespace LucadoBooster.Core
         public static string LoginUrl { get; private set; } = "";
         public static string Said { get; private set; } = "";
         public static List<Friend> Friends { get; private set; } = new();
+        public static List<Squad> Squads { get; private set; } = new();
+        /// <summary>The address of the game card for OBS. Anyone who has it can see the game and the PC's parts, nothing else.</summary>
+        public static string Card { get; private set; } = "";
+        public static bool ChatOn { get; private set; }
+        /// <summary>The Twitch channel linked on the site, or empty.</summary>
+        public static string Channel { get; private set; } = "";
+        public static bool ChatReady { get; private set; }
+        /// <summary>A squad is about to start.</summary>
+        public static event Action<string, string> Remind;
+        private static readonly HashSet<string> _reminded = new(); private static bool _watched;
 
         private static async Task<JsonElement> Call(string path, object body = null)
         {
@@ -44,7 +55,7 @@ namespace LucadoBooster.Core
             return o;
         }
         private static string Str(JsonElement o, string k) => o.ValueKind == JsonValueKind.Object && o.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : "";
-        private static void Forget() { Store.State.SiteKey = ""; Store.Save(); Name = Page = _told = ""; _rigTold = null; Friends = new(); }
+        private static void Forget() { Store.State.SiteKey = ""; Store.Save(); Name = Page = _told = Card = Channel = ""; _rigTold = null; Friends = new(); Squads = new(); ChatOn = _watched = false; }
 
         // ---------- signing in: a code here, a yes in the browser ----------
         public static async Task SignIn()
@@ -81,10 +92,44 @@ namespace LucadoBooster.Core
                 var o = await Call("me"); Name = Str(o, "name"); string p = Str(o, "page"); Page = p.StartsWith("/junkies/", StringComparison.Ordinal) ? p : "";
                 if (o.TryGetProperty("people", out var l) && l.ValueKind == JsonValueKind.Array)
                     Friends = l.EnumerateArray().Select(x => new Friend(Str(x, "name"), Str(x, "slug"), Str(x, "game"), Str(x, "song"))).Where(x => x.Name.Length > 0 && Regex.IsMatch(x.Slug, "^[\\w-]{1,40}$")).ToList();
+                if (o.TryGetProperty("squads", out var q) && q.ValueKind == JsonValueKind.Array) Squads = q.EnumerateArray().Select(ReadSquad).Where(x => x != null).ToList();
+                if (o.TryGetProperty("chat", out var c) && c.ValueKind == JsonValueKind.Object) { ChatOn = Yes(c, "on"); ChatReady = Yes(c, "ready"); Channel = Str(c, "channel"); }
                 Changed?.Invoke();
             }
             catch { } // next time
         }
+        private static bool Yes(JsonElement o, string k) => o.ValueKind == JsonValueKind.Object && o.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.True;
+        private static Squad ReadSquad(JsonElement x)
+        {
+            try
+            {
+                x.TryGetProperty("voice", out var v); string url = Str(v, "url"); if (!url.StartsWith("https://discord.gg/", StringComparison.Ordinal)) url = "";
+                return new Squad(x.GetProperty("id").GetInt32(), Str(x, "title"), DateTimeOffset.FromUnixTimeMilliseconds(x.GetProperty("starts").GetInt64()).LocalDateTime, x.GetProperty("size").GetInt32(), x.GetProperty("people").EnumerateArray().Select(p => p.GetString()).ToList(), url, Yes(v, "can"));
+            }
+            catch { return null; }
+        }
+
+        /// <summary>Ten minutes before a squad starts and again when it does, over the game if one is open.</summary>
+        private static void Squadron()
+        {
+            foreach (var q in Squads)
+            {
+                double left = (q.Starts - DateTime.Now).TotalMinutes; string part = left is > 1 and <= 10 ? "soon" : left is <= 1 and > -3 ? "now" : null;
+                if (part == null || !_reminded.Add($"{q.Id}{part}")) continue;
+                var others = q.People.Where(p => p != Name).ToList(); string who = others.Count == 0 ? "Nobody else has joined yet." : others.Count == 1 ? $"{others[0]} is in." : $"{others[0]} and {others.Count - 1} more are in.";
+                Remind?.Invoke(part == "soon" ? $"{q.Title} squad in {Math.Ceiling(left):0} minutes" : $"Your {q.Title} squad is starting", who + (q.Voice.Length > 0 ? " Voice is open." : ""));
+            }
+        }
+
+        public static async Task GetCard(bool fresh = false)
+        {
+            try { string k = Str(await Call("card", new { fresh }), "key"); if (Regex.IsMatch(k, @"^[\w-]{24}$")) Card = Site + "/gamecard?k=" + k; Said = ""; } catch (Exception e) { Said = e is HttpRequestException ? e.Message : "Couldn't reach steamvaluechecker.com. Try again in a minute."; }
+            Changed?.Invoke();
+        }
+        public static async Task Chat(bool on) { try { await Call("chat", new { on }); ChatOn = on; } catch { } Changed?.Invoke(); }
+
+        /// <summary>Opens a squad's voice channel in Discord, making it first if nobody has.</summary>
+        public static void OpenSquad(Squad q) => Open(q.Voice.Length > 0 ? q.Voice : Site + "/junkies/squads");
 
         // ---------- what gets shared ----------
         /// <summary>The PC's parts, sent when they change or the switch does.</summary>
@@ -98,13 +143,14 @@ namespace LucadoBooster.Core
 
         private static int AppId(Game g) => int.TryParse(Regex.Match(g?.Launch ?? "", @"^steam://(?:rungameid|run)/(\d{1,9})").Groups[1].Value, out int n) ? n : 0;
 
-        /// <summary>Looks every fifteen seconds: a new game goes out right away, and one that's still running every two minutes.</summary>
+        /// <summary>Looks every five seconds: a new game goes out right away, and one that's still running once a minute, or every time while a game card is open.</summary>
         private static async Task Tick()
         {
             if (!SignedIn) return;
             var g = Store.State.ShareGame ? Autopilot.Current : null; string now = g?.Name ?? "";
-            if (now == _told && (now.Length == 0 || DateTime.Now - _toldAt < TimeSpan.FromMinutes(2))) return;
-            try { await Call("now", new { title = now, appid = AppId(g), fps = (int)Math.Round(Frames.Now().fps) }); _told = now; _toldAt = DateTime.Now; } catch { }
+            if (now == _told && (now.Length == 0 || (DateTime.Now - _toldAt).TotalSeconds < (_watched ? 4 : 60))) return;
+            var f = Frames.Now();
+            try { _watched = Yes(await Call("now", new { title = now, appid = AppId(g), fps = (int)Math.Round(f.fps), low = (int)Math.Round(f.low), temp = Gpu.Has ? (int)Math.Round((double)Gpu.Temp) : 0 }), "watched"); _told = now; _toldAt = DateTime.Now; } catch { }
         }
 
         /// <summary>A session ended: how long and how smooth.</summary>
@@ -114,7 +160,11 @@ namespace LucadoBooster.Core
             _ = Task.Run(async () => { try { await Call("session", new { title = r.Game, appid = AppId(g), minutes = (int)Math.Round(min), fps = (int)Math.Round(r.AvgFps), low = (int)Math.Round(r.Low1) }); } catch { } });
         }
 
-        private static int _n;
-        public static void Start() => _timer = new Timer(async _ => { try { await Tick(); if (_n++ % 40 == 0) { await Refresh(); await Rig(); } } catch { } }, null, TimeSpan.FromSeconds(6), TimeSpan.FromSeconds(15));
+        private static int _n, _busy;
+        public static void Start() => _timer = new Timer(async _ => 
+        {
+            if (Interlocked.Exchange(ref _busy, 1) == 1) return; // the last look is still waiting on the network
+            try { await Tick(); if (_n++ % 36 == 0) { await Refresh(); await Rig(); } Squadron(); } catch { } finally { _busy = 0; }
+        }, null, TimeSpan.FromSeconds(6), TimeSpan.FromSeconds(5));
     }
 }
