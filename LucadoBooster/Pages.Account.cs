@@ -37,7 +37,7 @@ namespace LucadoBooster
             if (Account.Squads.Count == 0) sq.Children.Add(Sub("You're not in one. Join or start one on Game Junkies and Booster reminds you ten minutes before it starts, even over a game."));
             foreach (var q in Account.Squads)
             {
-                var d = new DockPanel { Margin = new Thickness(0, 6, 0, 6) }; var go = Btn(q.Voice.Length > 0 ? "Join voice" : q.CanOpen ? "Open voice" : "See it", () => Account.OpenSquad(q), q.Voice.Length > 0, true); DockPanel.SetDock(go, Dock.Right); d.Children.Add(go);
+                var d = new DockPanel { Margin = new Thickness(0, 6, 0, 6) }; var go = Btn(q.Voice.Length > 0 ? "Join voice" : q.CanOpen ? "Open voice" : "See it", () => Account.OpenSquad(q), q.Voice.Length > 0, true); go.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(go, Dock.Right); d.Children.Add(go);
                 bool today = q.Starts.Date == DateTime.Today; string when = q.Starts <= DateTime.Now ? "On now" : today ? $"Today at {q.Starts:h:mm tt}" : $"{q.Starts:dddd} at {q.Starts:h:mm tt}";
                 d.Children.Add(Stack(T(q.Title, 14, "Text", FontWeights.SemiBold), Sub($"{when}, {q.People.Count} of {q.Size} in"), Sub(string.Join(", ", q.People)))); sq.Children.Add(d);
             }
@@ -59,7 +59,7 @@ namespace LucadoBooster
             if (Account.Friends.Count == 0) list.Children.Add(Sub("Nobody's in a game at the moment. People you follow on Game Junkies show up here first."));
             foreach (var f in Account.Friends)
             {
-                var d = new DockPanel { Margin = new Thickness(0, 6, 0, 6) }; var go = Btn("Open", () => Account.Open("https://steamvaluechecker.com/junkies/u/" + f.Slug), false, true); DockPanel.SetDock(go, Dock.Right); d.Children.Add(go);
+                var d = new DockPanel { Margin = new Thickness(0, 6, 0, 6) }; var go = Btn("Open", () => Account.Open("https://steamvaluechecker.com/junkies/u/" + f.Slug), false, true); go.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(go, Dock.Right); d.Children.Add(go);
                 d.Children.Add(Stack(T(f.Name, 14, "Text", FontWeights.SemiBold), f.Game.Length > 0 ? Sub("Playing " + f.Game) : null, f.Song.Length > 0 ? Sub("Listening to " + f.Song) : null)); list.Children.Add(d);
             }
             list.Children.Add(Row(Btn("Look again", () => _ = Account.Refresh()))); Add(Card(list));
