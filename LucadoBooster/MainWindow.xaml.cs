@@ -241,7 +241,7 @@ namespace LucadoBooster
             foreach (var t in Tweaks.All.Where(t => t.Fits())) actions.Add(((t.Applied ? "Revert: " : "Apply: ") + t.Name, () => { string err = t.Applied ? Tweaks.RevertOne(t) : Tweaks.ApplyOne(t); Toast(err ?? $"Done: {t.Name}"); Render(); }));
 
             var win = new Window { Owner = this, Width = 560, Height = 440, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Background = B("Panel"), WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, BorderBrush = B("Line"), BorderThickness = new Thickness(1) };
-            var box = new TextBox { Margin = new Thickness(12) };
+            var box = new TextBox { Margin = new Thickness(12), Tag = "Type a page, a game or a tweak" };
             var list = new ListBox { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = B("Text"), Margin = new Thickness(6, 0, 6, 10) };
             void Fill() { list.Items.Clear(); foreach (var a in actions.Where(a => a.name.Contains(box.Text, StringComparison.OrdinalIgnoreCase)).Take(40)) list.Items.Add(new ListBoxItem { Content = a.name, Tag = a.run, Padding = new Thickness(8, 6, 8, 6), Foreground = B("Text") }); if (list.Items.Count > 0) list.SelectedIndex = 0; }
             void Run() { if (list.SelectedItem is ListBoxItem i && i.Tag is Action a) { win.Close(); a(); } }
