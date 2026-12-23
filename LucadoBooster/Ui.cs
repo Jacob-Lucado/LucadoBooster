@@ -48,6 +48,14 @@ namespace LucadoBooster
             VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = text, FontSize = 11, FontWeight = FontWeights.Bold, Foreground = B(brush) }
         };
 
+        /// <summary>Moves what's on the right of a row under it when the window gets narrow, so nothing is cut off.</summary>
+        public static DockPanel Fold(DockPanel d, FrameworkElement right, double under, Thickness below = default)
+        {
+            var side = right.Margin; d.SizeChanged += (_, e) => { if (!e.WidthChanged) return; bool low = e.NewSize.Width < under; DockPanel.SetDock(right, low ? Dock.Bottom : Dock.Right); right.Margin = low ? below : side; }; return d;
+        }
+        /// <summary>A title and its tags, on a second line when there's no room.</summary>
+        public static WrapPanel Titled(params UIElement[] all) { var w = new WrapPanel(); foreach (var x in all) if (x != null) w.Children.Add(x); return w; }
+
         public static Border Chip(string text) => new()
         {
             Background = B("Panel2"), BorderBrush = B("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(999), Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 0, 6, 6),

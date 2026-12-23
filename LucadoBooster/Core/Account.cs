@@ -24,7 +24,15 @@ namespace LucadoBooster.Core
         private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
         private static Timer _timer; private static string _told = "", _rigTold; private static DateTime _toldAt; private static CancellationTokenSource _login;
         public static event Action Changed;
-        public static bool SignedIn => Store.State.SiteKey.Length > 0;
+        public static bool SignedIn => _demo || Store.State.SiteKey.Length > 0;
+        private static bool _demo;
+        /// <summary>For pictures of the page in every window size: somebody made up, and nothing is sent.</summary>
+        public static void Demo()
+        {
+            _demo = true; Name = "Test Player"; Page = "/junkies/u/test"; ChatReady = ChatOn = true; Channel = "testplayer"; Card = Site + "/gamecard?k=demo";
+            Squads = new() { new(1, "Baldur's Gate 3: a very long subtitle", DateTime.Now.AddMinutes(25), 4, new() { "Test Player", "Sam", "Someone with a long name" }, "", true), new(2, "Deep Rock Galactic", DateTime.Now.AddMinutes(-5), 4, new() { "Sam", "Test Player" }, "https://discord.gg/x", true) };
+            Friends = new() { new("Sam", "sam", "Elden Ring", ""), new("Alex", "alex", "", "Resonance by HOME") }; Changed?.Invoke();
+        }
         public static string Name { get; private set; } = "";
         /// <summary>The Game Junkies page, or empty when they haven't made one.</summary>
         public static string Page { get; private set; } = "";
@@ -45,6 +53,7 @@ namespace LucadoBooster.Core
 
         private static async Task<JsonElement> Call(string path, object body = null)
         {
+            if (_demo) throw new HttpRequestException("Nothing is sent from a demo.");
             using var req = new HttpRequestMessage(body == null ? HttpMethod.Get : HttpMethod.Post, Site + "/api/booster/" + path);
             if (SignedIn) req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + Store.State.SiteKey);
             if (body != null) req.Content = new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json");

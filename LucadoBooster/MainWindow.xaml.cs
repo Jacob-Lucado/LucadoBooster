@@ -50,7 +50,7 @@ namespace LucadoBooster
             Machine.Text = $"{(Hw.IsLaptop ? "Laptop" : "Desktop")} · {Hw.Cpu} · {Hw.Gpu}";
             TopSpark.Child = _topSpark;
             // on a narrow window the little graph and the shortcut hint make way for the numbers
-            SizeChanged += (_, e) => { var v = e.NewSize.Width < 1140 ? Visibility.Collapsed : Visibility.Visible; TopSpark.Visibility = v; PaletteBtn.Visibility = v; };
+            SizeChanged += (_, e) => { var v = e.NewSize.Width < 1140 ? Visibility.Collapsed : Visibility.Visible; TopSpark.Visibility = v; PaletteBtn.Visibility = v; TopClock.Visibility = TopTimer.Visibility = e.NewSize.Width < 960 ? Visibility.Collapsed : Visibility.Visible; AdminBadge.Visibility = e.NewSize.Width < 760 ? Visibility.Collapsed : Visibility.Visible; Machine.MaxWidth = e.NewSize.Width < 960 ? 230 : 330; };
             BuildNav();
             AdminBadge.BorderBrush = Native.IsAdmin ? B("Good") : B("Warn");
             AdminText.Text = Native.IsAdmin ? "Administrator" : "Standard user"; AdminText.Foreground = AdminBadge.BorderBrush;
@@ -278,7 +278,7 @@ namespace LucadoBooster
         public Task Sizes(string dir, Action done)
         {
             TestGame();
-            return SizeTour.Run(this, dir, Pages.Select(p => (p.id, (Func<Task>)(() => { Go(p.id); return Task.CompletedTask; }))), new[] { (700, 440), (860, 560), (1320, 860), (2560, 1400) }, done);
+            return SizeTour.Run(this, dir, Pages.Select(p => (p.id, (Func<Task>)(() => { Go(p.id); return Task.CompletedTask; }))).Append(("signedin", () => { Account.Demo(); Go("account"); return Task.CompletedTask; })), new[] { (700, 440), (860, 560), (1320, 860), (2560, 1400) }, done);
         }
 
         public async Task Shots(string dir, Action done)

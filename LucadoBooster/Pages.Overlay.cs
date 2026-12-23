@@ -81,7 +81,7 @@ namespace LucadoBooster
                     Slide("Gap", 0, 30, c.Gap, 1, v => $"{v:0}", v => { c.Gap = v; Set(); }), Slide("Opacity", 0.1, 1, c.Opacity, 0.05, v => $"{v * 100:0}%", v => { c.Opacity = v; Set(); }),
                     Slide("Move left or right", -60, 60, c.X, 1, v => $"{v:0}", v => { c.X = (int)v; Set(); }), Slide("Move up or down", -60, 60, c.Y, 1, v => $"{v:0}", v => { c.Y = (int)v; Set(); })),
                 Switch("Black outline", "Keeps it visible on any background.", c.Outline, v => { c.Outline = v; Set(); })));
-            Add(Card(Stack(H2("Crosshair"), body)));
+            Fold(body, frame, 620, new Thickness(0, 12, 0, 0)); Add(Card(Stack(H2("Crosshair"), body)));
 
             // ---- shortcut keys ----
             var keys = Stack(H2("Shortcut keys"), Sub("They work anywhere, in a game too. Click a box and press the keys you want. Backspace clears it."));

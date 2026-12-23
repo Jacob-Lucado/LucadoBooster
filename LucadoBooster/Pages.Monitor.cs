@@ -102,7 +102,7 @@ namespace LucadoBooster
                 if (f.Fix != null) { var b = Btn(f.Level == "Note" && !Native.IsAdmin && f.Title.Contains("administrator") ? "Restart as admin" : "Fix", () => { Toast(f.Fix() ?? $"Fixed: {f.Title}"); Hw.Screen(); Render(); }, f.Level == "Fix now", false); DockPanel.SetDock(b, Dock.Right); b.VerticalAlignment = VerticalAlignment.Center; d.Children.Add(b); }
                 else if (f.Page != null) { var b = Btn("Show me", () => Go(f.Page)); DockPanel.SetDock(b, Dock.Right); b.VerticalAlignment = VerticalAlignment.Center; d.Children.Add(b); }
                 var bar = new Border { Width = 3, Background = B(col), CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 14, 0) }; DockPanel.SetDock(bar, Dock.Left); d.Children.Add(bar);
-                var title = new StackPanel { Orientation = Orientation.Horizontal }; title.Children.Add(T(f.Title, 14.5, "Text", FontWeights.SemiBold)); title.Children.Add(Tag(f.Level, col));
+                var title = Titled(); title.Children.Add(T(f.Title, 14.5, "Text", FontWeights.SemiBold)); title.Children.Add(Tag(f.Level, col));
                 d.Children.Add(Stack(title, Sub(f.Detail)));
                 Add(Card(d, new Thickness(0, 0, 0, 8), 14));
             }
@@ -144,7 +144,7 @@ namespace LucadoBooster
         {
             Head("Processes", "What's running, heaviest first. Change a priority or cores now, or press Keep to make it stick every time that program starts.");
             var samples = new Dictionary<int, TimeSpan>(); var at = DateTime.Now;
-            var find = new TextBox { Text = _procFilter, Tag = "Find a program", Width = 280, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+            var find = new TextBox { Text = _procFilter, Tag = "Find a program", Width = 280, Margin = new Thickness(0, 4, 8, 4), VerticalAlignment = VerticalAlignment.Center };
             var list = new StackPanel();
             find.TextChanged += (_, _) => { _procFilter = find.Text; Fill(); };
             Add(Row(find, Btn("Free memory", () => Toast($"Freed {Hw.Size(Math.Max(0, Memory.TrimAll()))} of memory.")), Btn("Refresh", Fill)));
@@ -186,7 +186,7 @@ namespace LucadoBooster
                     bool prot = Booster.Protected.Contains(p.ProcessName);
                     string prio; try { prio = Balancer.Pretty(p.PriorityClass); } catch { prio = "?"; }
                     var d = new DockPanel();
-                    var actions = new StackPanel { Orientation = Orientation.Horizontal };
+                    var actions = new WrapPanel();
                     if (!prot)
                     {
                         foreach (var (lbl, cls) in new[] { ("Low", ProcessPriorityClass.BelowNormal), ("Normal", ProcessPriorityClass.Normal), ("Above", ProcessPriorityClass.AboveNormal), ("High", ProcessPriorityClass.High) })
@@ -202,10 +202,11 @@ namespace LucadoBooster
                     }
                     else actions.Children.Add(Tag(p.ProcessName.Contains("anti", StringComparison.OrdinalIgnoreCase) || p.ProcessName.StartsWith("BE") || p.ProcessName == "vgc" ? "anti-cheat, left alone" : "protected", "Muted"));
                     DockPanel.SetDock(actions, Dock.Right); d.Children.Add(actions);
-                    var name = new StackPanel { Orientation = Orientation.Horizontal };
+                    var name = Titled();
                     name.Children.Add(T(p.ProcessName, 13.5, "Text", FontWeights.SemiBold));
                     if (Autopilot.CurrentProcess?.Id == p.Id) name.Children.Add(Tag("game", "Good"));
                     d.Children.Add(Stack(name, Mono($"pid {p.Id} · {cpu:0.0}% cpu · {ram / 1048576.0:0} MB · {prio}", 11.5, "Muted")));
+                    if (!prot) Fold(d, actions, 620, new Thickness(0, 8, 0, 0));
                     list.Children.Add(Card(d, new Thickness(0, 0, 0, 6), 10));
                 }
             }
@@ -250,7 +251,7 @@ namespace LucadoBooster
                               r.PeakCpu >= 98 ? $"The CPU hit {r.PeakCpu:0}%: this game was CPU-bound at times. Closing background apps or a lower crowd/physics setting helps." :
                               r.AvgGpu >= 95 ? "The graphics card ran flat out: lower resolution scale or turn on DLSS/FSR for more frames." :
                               $"Peak CPU {r.PeakCpu:0}% and peak memory {r.PeakRamPct:0}%: nothing in this session was close to a limit.";
-                var title = new StackPanel { Orientation = Orientation.Horizontal }; title.Children.Add(T(r.Game, 16, "Text", FontWeights.Bold)); title.Children.Add(Tag(Hours((r.Ended - r.Started).TotalHours), "Muted")); if (r.Plain) title.Children.Add(Tag("without the boost", "Purple"));
+                var title = Titled(); title.Children.Add(T(r.Game, 16, "Text", FontWeights.Bold)); title.Children.Add(Tag(Hours((r.Ended - r.Started).TotalHours), "Muted")); if (r.Plain) title.Children.Add(Tag("without the boost", "Purple"));
                 d.Children.Add(Stack(title, Mono($"{r.Started:MMM d, yyyy h:mm tt}", 11, "Muted"), chart, Wrap(r.Applied.Select(a => (UIElement)Chip(a)).ToArray()), Sub(note), StutterList(r), Row(Btn("Copy picture", () => { try { Clipboard.SetImage(Picture(r)); Toast("Copied. Paste it into Discord or a post."); } catch (Exception e) { Toast(e.Message); } }, false, true), Btn("Save picture", () => SavePicture(r), false, true))));
                 Add(Card(d, new Thickness(0, 0, 0, 10)));
             }
@@ -278,7 +279,7 @@ namespace LucadoBooster
             double idx = last == null ? 0 : new Bench.Result { Single = last.CpuSingle, Multi = last.CpuMulti, MemGBs = last.MemoryGBs, DiskW = last.DiskWriteMBs, DiskR = last.DiskReadMBs, TimerMs = 1 }.Index;
             var dial = new Gauge { Caption = "Lucado index", Value = () => idx, Max = Math.Max(4000, idx * 1.2), Width = 140, Height = 140, Color = B("Purple") };
             DockPanel.SetDock(dial, Dock.Right); head.Children.Add(dial);
-            var note = new TextBox { Text = "", Tag = "Like: before the update", Width = 220, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            var note = new TextBox { Text = "", Tag = "Like: before the update", Width = 200, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             Button run = null, prove = null;
             run = Btn("Run suite", async () =>
             {
