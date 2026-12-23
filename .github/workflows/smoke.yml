@@ -86,6 +86,20 @@ jobs:
           Get-Content sizes\log.txt
           Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET Runtime'; StartTime = (Get-Date).AddMinutes(-12) } -ErrorAction SilentlyContinue | Select-Object -First 3 | ForEach-Object { $_.Message }
           if (-not $p.HasExited) { Write-Output "::error::the size tour never finished"; exit 1 }
+      - name: The window comes back where it was, and never on a screen that is gone
+        if: always()
+        shell: pwsh
+        run: |
+          Add-Type 'using System; using System.Runtime.InteropServices; public static class W { public struct R { public int L, T, Rt, B; } [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r); [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int t, bool p); [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); }'
+          function At($p) { $p.Refresh(); $r = New-Object W+R; [W]::GetWindowRect($p.MainWindowHandle, [ref]$r) | Out-Null; "$($r.L),$($r.T) $($r.Rt - $r.L)x$($r.B - $r.T) full=$([W]::IsZoomed($p.MainWindowHandle))" }
+          function Go { $p = Start-Process out\LucadoBooster.exe -PassThru; Start-Sleep 22; $p }
+          Get-ChildItem "$env:LOCALAPPDATA\*Lucado*", "$env:APPDATA\*Lucado*" -Recurse -File | ForEach-Object { $_.FullName }
+          $f = Get-ChildItem "$env:LOCALAPPDATA\*Lucado*", "$env:APPDATA\*Lucado*" -Recurse -Filter *.json | Where-Object { Select-String -Path $_ -Pattern 'AutoBoost' -Quiet } | Select-Object -First 1; $j = Get-Content $f -Raw | ConvertFrom-Json; $j | Add-Member -Force WindowAt '5000|300|1000|600'; $j | ConvertTo-Json -Depth 20 | Set-Content $f
+          $p = Go; Write-Output "saved on a missing screen, opened at: $(At $p)"
+          [W]::ShowWindow($p.MainWindowHandle, 9) | Out-Null; Start-Sleep 2; Write-Output "in a window: $(At $p)"
+          [W]::MoveWindow($p.MainWindowHandle, 40, 30, 940, 600, $true) | Out-Null; Start-Sleep 2; Write-Output "moved to: $(At $p)"
+          $p.CloseMainWindow() | Out-Null; Start-Sleep 6; Select-String -Path $f -Pattern "WindowAt" | ForEach-Object { $_.Line.Trim() }; Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Start-Sleep 3
+          $p = Go; Write-Output "opened again at: $(At $p)"; Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: sizes, path: sizes }
