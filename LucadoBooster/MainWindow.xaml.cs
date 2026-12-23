@@ -27,7 +27,7 @@ namespace LucadoBooster
         {
             ("home", "⌂  Dashboard", "Monitor"), ("pilot", "⚡  Autopilot", "Monitor"), ("overlay", "◫  Overlay", "Monitor"), ("procs", "≡  Processes", "Monitor"), ("sessions", "∿  Sessions", "Monitor"), ("play", "◷  Play time", "Monitor"), ("bench", "▮  Benchmark", "Monitor"), ("net", "◎  Network", "Monitor"),
             ("tweaks", "⚙  Tweaks", "Tune"), ("games", "🎮  Games", "Tune"), ("startup", "⏻  Startup apps", "Tune"), ("gear", "⌖  Gear test", "Tune"),
-            ("storage", "▤  Storage", "Machine"), ("drivers", "⬆  Drivers", "Machine"), ("crashes", "✚  Crash doctor", "Machine"), ("journal", "↺  Changes", "Machine"), ("system", "▣  System", "Machine"), ("settings", "☰  Settings", "Machine"), ("help", "?  Help", "Machine")
+            ("storage", "▤  Storage", "Machine"), ("drivers", "⬆  Drivers", "Machine"), ("crashes", "✚  Crash doctor", "Machine"), ("journal", "↺  Changes", "Machine"), ("system", "▣  System", "Machine"), ("settings", "☰  Settings", "Machine"), ("account", "◉  Game Junkies", "Machine"), ("help", "?  Help", "Machine")
         };
 
         // power modes, slowest to fastest, by Windows' plan ids
@@ -131,6 +131,7 @@ namespace LucadoBooster
                 case "sessions": SessionsPage(); break;
                 case "play": PlayPage(); break;
                 case "help": HelpPage(); break;
+                case "account": AccountPage(); break;
                 case "gear": GearPage(); break;
                 case "crashes": CrashesPage(); break;
                 case "bench": BenchPage(); break;

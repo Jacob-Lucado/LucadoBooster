@@ -75,6 +75,10 @@ namespace LucadoBooster.Core
         public string HelpKey { get; set; } = "";
         public bool HelpUsed { get; set; }
         public long HelpSeen { get; set; }
+        /// <summary>Lets this PC update the person's Game Junkies page. Never leaves with an export.</summary>
+        public string SiteKey { get; set; } = "";
+        public bool ShareGame { get; set; } = true;
+        public bool ShareRig { get; set; } = true;
     }
 
     /// <summary>The numbers shown over a game.</summary>
@@ -226,7 +230,7 @@ namespace LucadoBooster.Core
         }
 
         // what belongs to this PC or this person, and has no business on another one
-        private static readonly string[] Stay = { "Journal", "StartupOff", "HelpKey", "HelpUsed", "HelpSeen", "Sessions", "Played", "PlayedImported", "Benchmarks", "NetRuns", "SpeedRuns", "LastDriverCheck", "LastDriverCount", "LastAutoClean", "LastDiskAlert" };
+        private static readonly string[] Stay = { "Journal", "StartupOff", "HelpKey", "HelpUsed", "HelpSeen", "SiteKey", "Sessions", "Played", "PlayedImported", "Benchmarks", "NetRuns", "SpeedRuns", "LastDriverCheck", "LastDriverCount", "LastAutoClean", "LastDiskAlert" };
 
         /// <summary>Settings, game profiles, rules, the overlay and the crosshair in one file. No history and nothing personal.</summary>
         public static void Export(string path)
@@ -270,7 +274,7 @@ namespace LucadoBooster.Core
         {
             // reading from the file drops the "upper and lower case are the same" rule for folder names, so put it back
             State.Profiles = new Dictionary<string, GameProfile>(State.Profiles ?? new(), StringComparer.OrdinalIgnoreCase);
-            State.Played ??= new(); State.HelpKey ??= "";
+            State.Played ??= new(); State.HelpKey ??= ""; State.SiteKey ??= "";
             State.Hud ??= new(); State.Crosshair ??= new(); State.Hotkeys ??= new(); State.CloseList ??= new(); State.PausedServices ??= new();
             State.Trials = new HashSet<string>(State.Trials ?? new(), StringComparer.OrdinalIgnoreCase);
             State.Skipped = new HashSet<string>(State.Skipped ?? new(), StringComparer.OrdinalIgnoreCase);

@@ -196,6 +196,7 @@ namespace LucadoBooster.Core
             Frames.Close();
             _booster?.Revert();
             if (report.Ended - report.Started > TimeSpan.FromSeconds(30)) Store.State.Sessions.Add(report);
+            Account.Ended(report, Current);
             Store.Save();
             CurrentProcess?.Dispose();
             Current = null; CurrentProcess = null; _booster = null; Plain = false;
