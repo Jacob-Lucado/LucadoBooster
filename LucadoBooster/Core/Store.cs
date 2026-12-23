@@ -19,6 +19,8 @@ namespace LucadoBooster.Core
         public bool TrimOnLaunch { get; set; } = true;
         public bool AutoCleanWeekly { get; set; } = true;
         public bool AutoUpdate { get; set; } = true;
+        /// <summary>Where the window was and how big.</summary>
+        public string WindowAt { get; set; } = "";
         public bool ProBalance { get; set; } = true;
         public bool FocusBoost { get; set; } = true;
         public bool PerformanceCores { get; set; } = true;

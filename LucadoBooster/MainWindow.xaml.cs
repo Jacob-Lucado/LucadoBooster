@@ -41,7 +41,11 @@ namespace LucadoBooster
         {
             InitializeComponent();
             // open no bigger than the screen it's on
+            MinWidth = Math.Min(MinWidth, SystemParameters.WorkArea.Width); MinHeight = Math.Min(MinHeight, SystemParameters.WorkArea.Height);
             Width = Math.Min(Width, SystemParameters.WorkArea.Width - 24); Height = Math.Min(Height, SystemParameters.WorkArea.Height - 24);
+            if (WindowFit.Put(this, Store.State.WindowAt) && Store.State.WindowAt.EndsWith("|full")) WindowState = WindowState.Maximized;
+            Loaded += (_, _) => Dispatcher.BeginInvoke(() => WindowFit.Keep(this), System.Windows.Threading.DispatcherPriority.Loaded);
+            StateChanged += (_, _) => { if (WindowState == WindowState.Normal && IsVisible) Dispatcher.BeginInvoke(() => WindowFit.Keep(this), System.Windows.Threading.DispatcherPriority.Loaded); };
             Ver.Text = "v" + Updater.CurrentText; SVer.Text = "v" + Updater.CurrentText;
             Machine.Text = $"{(Hw.IsLaptop ? "Laptop" : "Desktop")} · {Hw.Cpu} · {Hw.Gpu}";
             TopSpark.Child = _topSpark;
@@ -60,7 +64,7 @@ namespace LucadoBooster
             Balancer.Event += e => Dispatcher.BeginInvoke(() => SEvent.Text = e);
             _tick.Tick += (_, _) => { UpdateChrome(); foreach (var a in _live.ToList()) try { a(); } catch { } };
             _tick.Start();
-            Closing += (s, e) => { e.Cancel = true; Hide(); };
+            Closing += (s, e) => { e.Cancel = true; KeepSpot(); Hide(); };
             IsVisibleChanged += (_, _) => Overlays.Preview = _page == "overlay" && IsVisible;
             Overlays.Changed += () => Dispatcher.BeginInvoke(() => { UpdateChrome(); if (_page is "overlay" or "pilot") Render(); });
             PreviewKeyDown += Keys; PreviewKeyUp += (_, e) => TestKey(e, false);
@@ -251,15 +255,35 @@ namespace LucadoBooster
         }
 
         /// <summary>Opens every page in turn and saves what it looks like. Only used by the automatic test.</summary>
-        public async Task Shots(string dir, Action done)
+        /// <summary>Remembers where the window is and how big, for next time.</summary>
+        public void KeepSpot()
         {
-            System.IO.Directory.CreateDirectory(dir);
+            if (!IsVisible) return;
+            string at = WindowFit.Spot(this); if (at.Length == 0) return; at += WindowState == WindowState.Maximized ? "|full" : "";
+            if (at != Store.State.WindowAt) { Store.State.WindowAt = at; Store.Save(); }
+        }
+
+        private void TestGame()
+        {
             Store.State.Hud.On = true; Store.State.Hud.Ping = true; Store.State.Crosshair.On = true;
             // made-up sessions, so the pages that need some have something to show
             for (int i = 0; i < 5; i++)
                 Store.State.Sessions.Add(new SessionReport { Game = "Test game", Folder = Environment.SystemDirectory, Started = DateTime.Now.AddHours(-30 + i * 5), Ended = DateTime.Now.AddHours(-29 + i * 5), AvgCpu = 40, AvgGpu = 88, PeakCpu = 91, PeakRamPct = 70, Plain = i % 2 == 1, Watched = true, AvgFps = i % 2 == 1 ? 118 + i : 131 + i, Low1 = i % 2 == 1 ? 70 + i : 88 + i, Low01 = 52, FpsLine = Enumerable.Range(0, 90).Select(x => 120 + (int)(12 * Math.Sin(x / 5.0))).ToList(), Timeline = Enumerable.Range(0, 90).Select(x => 40 + x % 9).ToList(), GpuLine = Enumerable.Range(0, 90).Select(x => 85 + x % 7).ToList(),
                     Applied = new List<string> { "High priority" }, Stutters = new List<StutterNote> { new() { At = 340, Ms = 180, Who = "chrome", Why = "cpu" }, new() { At = 900, Ms = 95, Who = "MsMpEng", Why = "disk" }, new() { At = 1500, Ms = 70, Why = "game" } } });
             Autopilot.Library.Add(new Game { Name = "Test game", Folder = Environment.SystemDirectory, Exe = System.IO.Path.Combine(Environment.SystemDirectory, "notepad.exe"), Source = "Added by you" }); _gameOpen = Environment.SystemDirectory;
+        }
+
+        /// <summary>For testing: every page at several window sizes, then quit.</summary>
+        public Task Sizes(string dir, Action done)
+        {
+            TestGame();
+            return SizeTour.Run(this, dir, Pages.Select(p => (p.id, (Func<Task>)(() => { Go(p.id); return Task.CompletedTask; }))), new[] { (700, 440), (860, 560), (1320, 860), (2560, 1400) }, done);
+        }
+
+        public async Task Shots(string dir, Action done)
+        {
+            System.IO.Directory.CreateDirectory(dir);
+            TestGame();
             foreach (var (id, _, _) in Pages)
             {
                 string note = "ok";

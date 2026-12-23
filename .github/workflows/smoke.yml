@@ -1,10 +1,14 @@
 name: Smoke test
 
 # Opens the real apps on a real Mac and a real Windows PC, checks they stay up, and keeps a screenshot. Run it by hand before a release.
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      sizes: { description: Only look at every page at several window sizes, type: boolean, default: false }
 
 jobs:
   mac:
+    if: ${{ !inputs.sizes }}
     runs-on: macos-latest
     timeout-minutes: 25
     steps:
@@ -27,6 +31,7 @@ jobs:
         if: always()
         with: { name: mac, path: "*.png" }
   windows:
+    if: ${{ !inputs.sizes }}
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -64,3 +69,23 @@ jobs:
           path: |
             app.png
             pages
+  sizes:
+    if: ${{ inputs.sizes }}
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "10.0.x" }
+      - name: Build
+        run: dotnet build LucadoBooster/LucadoBooster.csproj -c Release -o out
+      - name: Every page at several window sizes
+        shell: pwsh
+        run: |
+          $p = Start-Process out\LucadoBooster.exe "--sizes $pwd\sizes" -PassThru; $p.WaitForExit(600000) | Out-Null
+          Get-Content sizes\log.txt
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = '.NET Runtime'; StartTime = (Get-Date).AddMinutes(-12) } -ErrorAction SilentlyContinue | Select-Object -First 3 | ForEach-Object { $_.Message }
+          if (-not $p.HasExited) { Write-Output "::error::the size tour never finished"; exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: sizes, path: sizes }
