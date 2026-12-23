@@ -22,7 +22,9 @@ namespace LucadoBooster.Core
         public static Game Current { get; private set; }
         public static Process CurrentProcess { get; private set; }
         public static DateTime CurrentSince { get; private set; }
-        public static List<string> CurrentApplied => _booster?.Applied ?? new List<string>();
+        /// <summary>This session is being played without the boost, to compare against.</summary>
+        public static bool Plain { get; private set; }
+        public static List<string> CurrentApplied => Plain ? new List<string> { "Playing without the boost for the test" } : _booster?.Applied ?? new List<string>();
 
         private static Timer _timer;
         private static Booster _booster;
@@ -136,12 +138,15 @@ namespace LucadoBooster.Core
         {
             Current = g; CurrentProcess = p; CurrentSince = DateTime.Now;
             _cpuSum = 0; _peakRam = 0; _samples = 0; _gsamples = 0; _peakSys = 0; _peakRamPct = 0; _gpuSum = 0; _line.Clear(); _gline.Clear(); _fline.Clear(); _peakTemp = 0;
-            if (Store.State.CountFrames) Frames.Watch(p.Id);
+            if (Store.State.CountFrames) { Frames.Watch(p.Id); if (Frames.Listening) Stutters.Start(p.Id); }
+            // in a test, every other session is played plain
+            var before = Store.State.Trials.Contains(g.Folder) ? Trial.Runs(g) : null;
+            Plain = before is { Count: > 0 } && !before[^1].Plain;
             try { _lastCpu = p.TotalProcessorTime; } catch { _lastCpu = TimeSpan.Zero; }
             _lastSample = DateTime.Now;
             _booster = new Booster();
-            _booster.Apply(p, g);
-            HelpDesk.Note($"Boosted {g.Name}");
+            if (!Plain) _booster.Apply(p, g);
+            HelpDesk.Note(Plain ? $"Started {g.Name} without the boost" : $"Boosted {g.Name}");
         }
 
         private static void Sample()
@@ -152,7 +157,7 @@ namespace LucadoBooster.Core
                 _line.Add((int)Live.Cpu); _gline.Add((int)Live.Gpu); _gpuSum += Live.Gpu; _gsamples++;
                 double fps = Frames.Now().fps; if (fps > 0 || _fline.Count > 0) _fline.Add((int)fps);
                 if (Gpu.Has) _peakTemp = Math.Max(_peakTemp, Gpu.Temp);
-                double cleared = Standby.Watch(); if (cleared > 100) Balancer.Say($"Memory was running low, cleared {cleared / 1024:0.0} GB of cached files");
+                double cleared = Plain ? 0 : Standby.Watch(); if (cleared > 100) Balancer.Say($"Memory was running low, cleared {cleared / 1024:0.0} GB of cached files");
                 _peakSys = Math.Max(_peakSys, Live.Cpu); _peakRamPct = Math.Max(_peakRamPct, Live.Ram);
                 CurrentProcess.Refresh();
                 var cpu = CurrentProcess.TotalProcessorTime;
@@ -181,18 +186,19 @@ namespace LucadoBooster.Core
             {
                 Game = Current.Name, Started = CurrentSince, Ended = DateTime.Now,
                 AvgCpu = _samples > 0 ? Math.Round(_cpuSum / _samples, 1) : 0, PeakRamMb = Math.Round(_peakRam),
-                Calmed = _booster?.CalmedCount ?? 0, Applied = new List<string>(_booster?.Applied ?? new List<string>()),
+                Calmed = _booster?.CalmedCount ?? 0, Applied = new List<string>(CurrentApplied),
                 Folder = Current.Folder, Timeline = Squeeze(_line), GpuLine = Squeeze(_gline), PeakCpu = Math.Round(_peakSys), PeakRamPct = Math.Round(_peakRamPct),
                 AvgGpu = _gsamples > 0 ? Math.Round(_gpuSum / _gsamples) : 0, Processes = (int)Live.Procs, Demoted = Balancer.Demoted
             };
             var fr = Frames.Session();
             report.AvgFps = Math.Round(fr.avg, 1); report.Low1 = Math.Round(fr.low1, 1); report.Low01 = Math.Round(fr.low01, 1); report.FpsLine = Squeeze(_fline); report.PeakGpuTemp = _peakTemp;
+            report.Plain = Plain; report.Watched = fr.frames >= 200; report.Stutters = Stutters.Found.OrderByDescending(x => x.Ms).Take(80).OrderBy(x => x.At).ToList(); Stutters.Stop();
             Frames.Close();
             _booster?.Revert();
             if (report.Ended - report.Started > TimeSpan.FromSeconds(30)) Store.State.Sessions.Add(report);
             Store.Save();
             CurrentProcess?.Dispose();
-            Current = null; CurrentProcess = null; _booster = null;
+            Current = null; CurrentProcess = null; _booster = null; Plain = false;
             if (update) Updater.GameEnded(); // not while quitting, or the update would start the app again
         }
     }

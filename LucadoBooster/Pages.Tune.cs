@@ -98,15 +98,16 @@ namespace LucadoBooster
                     var runs = st.Sessions.Where(x => x.Folder == g.Folder || x.Game == g.Name).ToList();
                     var d = new DockPanel();
                     var right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-                    if (File.Exists(g.Exe)) right.Children.Add(Btn("Play", () => Open(g.Exe), false, true));
+                    if (CanPlay(g)) right.Children.Add(Btn("Play", () => PlayGame(g), false, true));
                     right.Children.Add(Btn(_gameOpen == g.Folder ? "Close" : "Profile", () => { _gameOpen = _gameOpen == g.Folder ? "" : g.Folder; Render(); }, false, true));
                     var cb = new CheckBox { Style = S("Switch"), IsChecked = !skip, Content = "Boost", Margin = new Thickness(10, 0, 0, 0) };
                     cb.Click += (_, _) => { if (cb.IsChecked == true) st.Skipped.Remove(g.Folder); else st.Skipped.Add(g.Folder); Store.Save(); };
                     right.Children.Add(cb);
                     DockPanel.SetDock(right, Dock.Right); d.Children.Add(right);
-                    var title = new WrapPanel(); title.Children.Add(T(g.Name, 14.5, "Text", FontWeights.SemiBold)); if (custom) title.Children.Add(Tag("own profile", "Purple"));
+                    var title = new WrapPanel(); title.Children.Add(T(g.Name, 14.5, "Text", FontWeights.SemiBold)); if (custom) title.Children.Add(Tag("own profile", "Purple")); if (st.Trials.Contains(g.Folder)) title.Children.Add(Tag("testing", "Accent"));
                     if (Autopilot.Current?.Folder == g.Folder) title.Children.Add(Tag("running", "Good"));
                     var info = Stack(title, Mono(g.Folder, 10.5, "Muted"), runs.Count > 0 ? Sub($"{runs.Count} boosted session{(runs.Count == 1 ? "" : "s")} · {Hours(runs.Sum(x => (x.Ended - x.Started).TotalHours))} played · {runs.Average(x => x.AvgCpu):0}% CPU on average") : null);
+                    var art = Art.Of(g, 44, 62); art.Margin = new Thickness(0, 0, 14, 0); DockPanel.SetDock(art, Dock.Left); d.Children.Add(art); info.VerticalAlignment = VerticalAlignment.Center;
                     d.Children.Add(info);
                     var body = Stack(d);
                     if (_gameOpen == g.Folder) body.Children.Add(ProfileEditor(g));
@@ -127,6 +128,7 @@ namespace LucadoBooster
                 Switch("Pin to performance cores", Hw.Hybrid ? "" : "This CPU has one kind of core, so this does nothing here.", p.PerformanceCores, v => { p.PerformanceCores = v; Save(); }),
                 Switch("Turn off fullscreen optimizations", "The same box as in the exe's Properties, Compatibility tab. Helps some older games; turned back on when the game closes.", p.NoFullscreenOptimizations, v => { p.NoFullscreenOptimizations = v; Save(); }),
                 Switch("Ease background apps", "", p.Calm, v => { p.Calm = v; Save(); }),
+                TrialCard(g),
                 Row(Btn("Use the default profile", () => { Store.State.Profiles.Remove(g.Folder); Store.Save(); Render(); }, false, true), Btn("Open folder", () => Open(g.Folder), false, true)));
             return s;
         }

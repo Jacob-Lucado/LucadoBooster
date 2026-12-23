@@ -9,6 +9,7 @@ namespace LucadoBooster.Core
     {
         public string Title = "", Detail = "", Level = "Worth fixing"; // Fix now, Worth fixing, Note
         public int Cost;                                                 // points off the condition score
+        public string Page;                                              // where to go when it takes more than one click
         public Func<string> Fix;                                         // null when there's nothing to click
     }
 
@@ -37,9 +38,12 @@ namespace LucadoBooster.Core
             {
                 var d = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\");
                 double free = d.AvailableFreeSpace / (double)d.TotalSize;
-                if (free < 0.1) f.Add(new Finding { Title = $"Your system drive is {100 - free * 100:0}% full", Detail = "Windows needs room for updates, the page file and shader caches. Clean up or move a game to another drive.", Level = "Fix now", Cost = 10 });
+                if (free < 0.1) f.Add(new Finding { Title = $"Your system drive is {100 - free * 100:0}% full", Detail = "Windows needs room for updates, the page file and shader caches. Clean up or move a game to another drive.", Level = "Fix now", Cost = 10, Page = "storage" });
             }
             catch { }
+            foreach (var d in DriveHealth.Last ?? new()) if (d.Bad) f.Add(new Finding { Title = $"{d.Name} may be failing", Detail = "The drive itself reports a problem. Back up what matters today, then see the details on the Storage page.", Level = "Fix now", Cost = 20, Page = "storage" });
+            foreach (var c in (Crashes.Last ?? new()).Where(c => c.Pc && c.Kind is "gpu" or "blue" or "hardware" or "memory").Where(c => c.When.Count(w => DateTime.Now - w < TimeSpan.FromDays(14)) >= (c.Kind == "blue" ? 1 : 2)).Take(3))
+                f.Add(new Finding { Title = $"{c.Title}, {c.When.Count} time{(c.When.Count == 1 ? "" : "s")} this month", Detail = $"{c.What} {c.Try}", Level = "Worth fixing", Cost = 8, Page = "crashes" });
             Tw("plan-high", "High performance power plan", "Switch the active plan from Balanced to High performance. Autopilot already does this while you play.", 4);
             Tw("dvr-off", "Background game recording is on", "Xbox Game Bar is recording the last few minutes behind every game.", 7);
             Tw("gamemode", "Game Mode is off", "Windows Update and maintenance can run in the middle of a game.", 6);
@@ -48,13 +52,13 @@ namespace LucadoBooster.Core
             Tw("cpu-max", "The CPU is capped below 100%", "Something set the maximum processor state lower, which turns boost clocks off.", 8, "Fix now");
             Tw("sticky", "Sticky Keys pops up when you tap Shift", "Five taps on Shift throws you out to the desktop.", 2);
             if (Store.State.LastDriverCount > 0 && DateTime.Now - Store.State.LastDriverCheck < TimeSpan.FromDays(14))
-                f.Add(new Finding { Title = $"{Store.State.LastDriverCount} driver update{(Store.State.LastDriverCount == 1 ? "" : "s")} waiting", Detail = "Windows Update has newer drivers for this PC. Install them on the Drivers page.", Level = "Worth fixing", Cost = 5 });
+                f.Add(new Finding { Title = $"{Store.State.LastDriverCount} driver update{(Store.State.LastDriverCount == 1 ? "" : "s")} waiting", Detail = "Windows Update has newer drivers for this PC. Install them on the Drivers page.", Level = "Worth fixing", Cost = 5, Page = "drivers" });
             var gpuDate = GpuDriverDate();
             if (gpuDate != DateTime.MinValue && (DateTime.Now - gpuDate).TotalDays > 120)
-                f.Add(new Finding { Title = $"Your graphics driver is {(int)(DateTime.Now - gpuDate).TotalDays / 30} months old", Detail = "New drivers fix crashes and add performance for recent games. Check the Drivers page or your graphics card's app.", Level = "Worth fixing", Cost = 6 });
+                f.Add(new Finding { Title = $"Your graphics driver is {(int)(DateTime.Now - gpuDate).TotalDays / 30} months old", Detail = "New drivers fix crashes and add performance for recent games. Check the Drivers page or your graphics card's app.", Level = "Worth fixing", Cost = 6, Page = "drivers" });
             if (SystemInformation.OnBattery) f.Add(new Finding { Title = "Running on battery", Detail = "Laptops cut CPU and GPU power hard on battery. Plug in for games.", Level = "Note", Cost = 0 });
             int startup = StartupApps.List().Count(e => e.Enabled);
-            if (startup > 12) f.Add(new Finding { Title = $"{startup} programs start with Windows", Detail = "Every one is running in the background while you play. Switch off the ones you don't need on the Startup tab.", Level = "Worth fixing", Cost = 4 });
+            if (startup > 12) f.Add(new Finding { Title = $"{startup} programs start with Windows", Detail = "Every one is running in the background while you play. Switch off the ones you don't need on the Startup apps page.", Level = "Worth fixing", Cost = 4, Page = "startup" });
             if (!Native.IsAdmin) f.Add(new Finding { Title = "Running without administrator rights", Detail = "Everything here works, but machine-wide tweaks stay locked until Lucado Booster is restarted as administrator.", Level = "Note", Cost = 0, Fix = () => { Elevation.Restart(); return null; } });
             return f.OrderBy(x => x.Level == "Fix now" ? 0 : x.Level == "Worth fixing" ? 1 : 2).ThenByDescending(x => x.Cost).ToList();
         }

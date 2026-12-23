@@ -52,7 +52,7 @@ namespace LucadoBooster.Core
                 var s = Store.State;
                 if (s.FocusBoost) Focus(); else UnFocus();
                 if (_tick % 5 == 0 && s.Rules.Count > 0) Rules();
-                if (s.ProBalance && Autopilot.Current != null) Balance(); else if (_demoted.Count > 0) ReleaseAll();
+                if (s.ProBalance && Autopilot.Current != null && !Autopilot.Plain) Balance(); else if (_demoted.Count > 0) ReleaseAll();
                 if (_tick % 10 == 0) Idle();
                 if (s.HoldTimerAlways) Native.HoldFastTimer(true);
             }

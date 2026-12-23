@@ -26,8 +26,8 @@ namespace LucadoBooster
         private static readonly (string id, string label, string section)[] Pages =
         {
             ("home", "⌂  Dashboard", "Monitor"), ("pilot", "⚡  Autopilot", "Monitor"), ("overlay", "◫  Overlay", "Monitor"), ("procs", "≡  Processes", "Monitor"), ("sessions", "∿  Sessions", "Monitor"), ("play", "◷  Play time", "Monitor"), ("bench", "▮  Benchmark", "Monitor"), ("net", "◎  Network", "Monitor"),
-            ("tweaks", "⚙  Tweaks", "Tune"), ("games", "🎮  Games", "Tune"), ("startup", "⏻  Startup apps", "Tune"),
-            ("storage", "▤  Storage", "Machine"), ("drivers", "⬆  Drivers", "Machine"), ("journal", "↺  Changes", "Machine"), ("system", "▣  System", "Machine"), ("settings", "☰  Settings", "Machine"), ("help", "?  Help", "Machine")
+            ("tweaks", "⚙  Tweaks", "Tune"), ("games", "🎮  Games", "Tune"), ("startup", "⏻  Startup apps", "Tune"), ("gear", "⌖  Gear test", "Tune"),
+            ("storage", "▤  Storage", "Machine"), ("drivers", "⬆  Drivers", "Machine"), ("crashes", "✚  Crash doctor", "Machine"), ("journal", "↺  Changes", "Machine"), ("system", "▣  System", "Machine"), ("settings", "☰  Settings", "Machine"), ("help", "?  Help", "Machine")
         };
 
         // power modes, slowest to fastest, by Windows' plan ids
@@ -63,7 +63,11 @@ namespace LucadoBooster
             Closing += (s, e) => { e.Cancel = true; Hide(); };
             IsVisibleChanged += (_, _) => Overlays.Preview = _page == "overlay" && IsVisible;
             Overlays.Changed += () => Dispatcher.BeginInvoke(() => { UpdateChrome(); if (_page is "overlay" or "pilot") Render(); });
-            PreviewKeyDown += Keys;
+            PreviewKeyDown += Keys; PreviewKeyUp += (_, e) => TestKey(e, false);
+            // keys let go in another window never say so here
+            Deactivated += (_, _) => { if (_held.Count > 0) { _held.Clear(); _keysPaint?.Invoke(); } };
+            // once at the start, so the dashboard can mention what it finds
+            Task.Run(() => { Crashes.Read(); DriveHealth.Read(); }).ContinueWith(_ => Dispatcher.BeginInvoke(() => { if (_page == "home") Render(); }));
             UpdatePower(); UpdateChrome(); Render();
         }
 
@@ -99,6 +103,7 @@ namespace LucadoBooster
 
         public void Go(string id)
         {
+            if (_page == "gear" && id != "gear") GearStop();
             _page = id;
             HelpDesk.Page = Pages.First(p => p.id == id).label.Split("  ", 2)[^1]; HelpDesk.Note($"Page: {HelpDesk.Page}");
             if (_navButtons.TryGetValue(id, out var r) && r.IsChecked != true) r.IsChecked = true;
@@ -122,6 +127,8 @@ namespace LucadoBooster
                 case "sessions": SessionsPage(); break;
                 case "play": PlayPage(); break;
                 case "help": HelpPage(); break;
+                case "gear": GearPage(); break;
+                case "crashes": CrashesPage(); break;
                 case "bench": BenchPage(); break;
                 case "net": NetPage(); break;
                 case "tweaks": TweaksPage(); break;
@@ -155,7 +162,7 @@ namespace LucadoBooster
             TClock.Text = Live.ClockMhz > 0 ? $"{Live.ClockMhz:0} MHz" : "-"; TTimer.Text = $"{Native.CurrentTimerMs():0.00} ms";
             _topSpark.InvalidateVisual();
             if (!Store.State.AutoBoost) { PilotState.Text = "Autopilot off"; PilotState.Foreground = B("Muted"); PilotSub.Text = "Turn it on in Autopilot"; }
-            else if (Autopilot.Current != null) { PilotState.Text = "Boosting"; PilotState.Foreground = B("Good"); PilotSub.Text = $"{Autopilot.Current.Name} · {DateTime.Now - Autopilot.CurrentSince:h\\:mm\\:ss}"; }
+            else if (Autopilot.Current != null) { PilotState.Text = Autopilot.Plain ? "Playing plain" : "Boosting"; PilotState.Foreground = B("Good"); PilotSub.Text = $"{Autopilot.Current.Name} · {DateTime.Now - Autopilot.CurrentSince:h\\:mm\\:ss}"; }
             else { PilotState.Text = "Autopilot on"; PilotState.Foreground = B("Good"); PilotSub.Text = $"Watching {Autopilot.Library.Count} games · {Live.Procs:0} processes"; }
             SPilot.Text = Store.State.AutoBoost ? "Autopilot on" : "Autopilot off";
             SUndo.Text = $"{Store.State.Journal.Count(c => !c.Reverted)} undo points";
@@ -203,7 +210,7 @@ namespace LucadoBooster
         // ---------- keyboard: Ctrl+K for the command list, Ctrl+1..9 for pages ----------
         private void Keys(object sender, KeyEventArgs e)
         {
-            if (Keyboard.Modifiers != ModifierKeys.Control) return;
+            if (TestKey(e, true) || Keyboard.Modifiers != ModifierKeys.Control) return;
             if (e.Key == Key.K) { Palette(); e.Handled = true; return; }
             int n = e.Key >= Key.D1 && e.Key <= Key.D9 ? e.Key - Key.D1 : -1;
             if (n >= 0 && n < Pages.Length) { Go(Pages[n].id); e.Handled = true; }
@@ -226,7 +233,7 @@ namespace LucadoBooster
             actions.Add(("Check for updates", async () => await Updater.CheckNow()));
             actions.Add((Store.State.AutoBoost ? "Turn autopilot off" : "Turn autopilot on", () => { Store.State.AutoBoost = !Store.State.AutoBoost; Store.Save(); UpdateChrome(); }));
             if (!Native.IsAdmin) actions.Add(("Restart as administrator", Elevation.Restart));
-            foreach (var g in Autopilot.Library.Where(g => System.IO.File.Exists(g.Exe))) actions.Add(("Play " + g.Name, () => Open(g.Exe)));
+            foreach (var g in Autopilot.Library.Where(CanPlay)) actions.Add(("Play " + g.Name, () => PlayGame(g)));
             foreach (var t in Tweaks.All.Where(t => t.Fits())) actions.Add(((t.Applied ? "Revert: " : "Apply: ") + t.Name, () => { string err = t.Applied ? Tweaks.RevertOne(t) : Tweaks.ApplyOne(t); Toast(err ?? $"Done: {t.Name}"); Render(); }));
 
             var win = new Window { Owner = this, Width = 560, Height = 440, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Background = B("Panel"), WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, BorderBrush = B("Line"), BorderThickness = new Thickness(1) };
@@ -248,6 +255,11 @@ namespace LucadoBooster
         {
             System.IO.Directory.CreateDirectory(dir);
             Store.State.Hud.On = true; Store.State.Hud.Ping = true; Store.State.Crosshair.On = true;
+            // made-up sessions, so the pages that need some have something to show
+            for (int i = 0; i < 5; i++)
+                Store.State.Sessions.Add(new SessionReport { Game = "Test game", Folder = Environment.SystemDirectory, Started = DateTime.Now.AddHours(-30 + i * 5), Ended = DateTime.Now.AddHours(-29 + i * 5), AvgCpu = 40, AvgGpu = 88, PeakCpu = 91, PeakRamPct = 70, Plain = i % 2 == 1, Watched = true, AvgFps = i % 2 == 1 ? 118 + i : 131 + i, Low1 = i % 2 == 1 ? 70 + i : 88 + i, Low01 = 52, FpsLine = Enumerable.Range(0, 90).Select(x => 120 + (int)(12 * Math.Sin(x / 5.0))).ToList(), Timeline = Enumerable.Range(0, 90).Select(x => 40 + x % 9).ToList(), GpuLine = Enumerable.Range(0, 90).Select(x => 85 + x % 7).ToList(),
+                    Applied = new List<string> { "High priority" }, Stutters = new List<StutterNote> { new() { At = 340, Ms = 180, Who = "chrome", Why = "cpu" }, new() { At = 900, Ms = 95, Who = "MsMpEng", Why = "disk" }, new() { At = 1500, Ms = 70, Why = "game" } } });
+            Autopilot.Library.Add(new Game { Name = "Test game", Folder = Environment.SystemDirectory, Exe = System.IO.Path.Combine(Environment.SystemDirectory, "notepad.exe"), Source = "Added by you" }); _gameOpen = Environment.SystemDirectory;
             foreach (var (id, _, _) in Pages)
             {
                 string note = "ok";
@@ -272,12 +284,18 @@ namespace LucadoBooster
                 catch (Exception e) { note += " picture: " + e.Message; }
                 System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "log.txt"), $"{id}: {note}\n");
             }
+            try { WritePng(Picture(Store.State.Sessions[^1]), System.IO.Path.Combine(dir, "session-picture.png")); } catch (Exception e) { System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "log.txt"), $"picture PROBLEM {e}\n"); }
+            try { string f = System.IO.Path.Combine(dir, "settings.json"); Store.State.IdleMinutes = 30; Store.Export(f); Store.State.IdleMinutes = 5; string bad = Store.Import(f); System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "log.txt"), $"settings file: {(bad == null && Store.State.IdleMinutes == 30 && Store.State.Sessions.Count >= 5 ? "ok" : "PROBLEM " + bad)}\n"); } catch (Exception e) { System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "log.txt"), $"settings PROBLEM {e}\n"); }
             // count this app's own frames for a few seconds: proof that frame counting works on this PC
             Frames.Watch(Environment.ProcessId);
             var spin = new Border { Width = 40, Height = 40, Background = B("Accent"), RenderTransform = new RotateTransform() }; Page.Children.Insert(0, spin);
-            ((RotateTransform)spin.RenderTransform).BeginAnimation(RotateTransform.AngleProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 3600, TimeSpan.FromSeconds(12)));
+            ((RotateTransform)spin.RenderTransform).BeginAnimation(RotateTransform.AngleProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 14400, TimeSpan.FromSeconds(48)));
             await Task.Delay(8000);
             var seen = string.Join(", ", Frames.Seen().OrderByDescending(x => x.Value).Take(6).Select(x => { try { return Process.GetProcessById(x.Key).ProcessName + "=" + x.Value; } catch { return x.Key + "=" + x.Value; } }));
+            // hold this window still while another program works hard: the detective should name it
+            Activate(); Stutters.Start(Environment.ProcessId); await Task.Delay(23000);
+            using (var hog = Process.Start(new ProcessStartInfo("powershell", "-NoProfile -Command \"$e=(Get-Date).AddSeconds(5); while((Get-Date) -lt $e){}\"") { UseShellExecute = false, CreateNoWindow = true })) { await Task.Delay(2500); System.Threading.Thread.Sleep(400); await Task.Delay(7000); }
+            System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "log.txt"), $"stutters: {string.Join("; ", Stutters.Found.Select(n => $"{n.At}s {n.Ms}ms {n.Who} {n.Why}"))} (want powershell cpu)\ncrashes: {string.Join("; ", (Crashes.Last ?? new()).Take(8).Select(x => x.Title + " x" + x.When.Count))} {Crashes.Problem}\ndrives: {string.Join("; ", (DriveHealth.Last ?? new()).Select(d => $"{d.Name} {d.Type} {d.Health} wear {d.Wear} temp {d.Temp}"))}\n"); Stutters.Stop();
             var m = Standby.Read();
             System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "log.txt"), $"frames: listening={Frames.Listening} now={Frames.Now()} session={Frames.Session()} seen: {seen} problem: {Frames.Problem}\nstandby: {m}\nservices: {string.Join(", ", Services.All.Select(x => x.id + "=" + Services.Running(x.id)))}\nping: {LivePing.Now} ms {LivePing.Loss}% lost\nhotkeys taken: {string.Join(",", Overlays.Taken)}\ntweaks: {string.Join(", ", Tweaks.All.Where(t => t.Fits()).Select(t => t.Id + (t.Applied ? "=on" : "")))}\n");
             // turn every safe tweak on, check it took, then put it all back and check that too

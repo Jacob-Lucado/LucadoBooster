@@ -68,6 +68,8 @@ namespace LucadoBooster.Core
         public int HeatAlert { get; set; } = 88;
         public bool DiskAlert { get; set; } = true;
         public DateTime LastDiskAlert { get; set; } = DateTime.MinValue;
+        /// <summary>Games being tested with and without the boost, by folder.</summary>
+        public HashSet<string> Trials { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public string HelpKey { get; set; } = "";
         public bool HelpUsed { get; set; }
         public long HelpSeen { get; set; }
@@ -197,6 +199,11 @@ namespace LucadoBooster.Core
         public double Low01 { get; set; }
         public List<int> FpsLine { get; set; } = new();
         public double PeakGpuTemp { get; set; }
+        /// <summary>Played without the boost, as the other half of "does it help?".</summary>
+        public bool Plain { get; set; }
+        public List<StutterNote> Stutters { get; set; } = new();
+        /// <summary>Whether stutters were looked for, so "none" can be told from "not measured".</summary>
+        public bool Watched { get; set; }
     }
 
     public static class Store
@@ -216,6 +223,31 @@ namespace LucadoBooster.Core
             return p;
         }
 
+        // what belongs to this PC or this person, and has no business on another one
+        private static readonly string[] Stay = { "Journal", "StartupOff", "HelpKey", "HelpUsed", "HelpSeen", "Sessions", "Played", "PlayedImported", "Benchmarks", "NetRuns", "SpeedRuns", "LastDriverCheck", "LastDriverCount", "LastAutoClean", "LastDiskAlert" };
+
+        /// <summary>Settings, game profiles, rules, the overlay and the crosshair in one file. No history and nothing personal.</summary>
+        public static void Export(string path)
+        {
+            var o = JsonSerializer.SerializeToNode(State).AsObject(); foreach (string k in Stay) o.Remove(k);
+            o["LucadoBooster"] = 1; File.WriteAllText(path, o.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+        }
+
+        /// <summary>Takes the settings from a file and leaves everything else as it is. Returns what went wrong, or null.</summary>
+        public static string Import(string path)
+        {
+            try
+            {
+                var from = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path)) as System.Text.Json.Nodes.JsonObject;
+                if (from?["LucadoBooster"] == null) return "That isn't a Lucado Booster settings file.";
+                var o = JsonSerializer.SerializeToNode(State).AsObject();
+                foreach (var (k, v) in System.Linq.Enumerable.ToList(from)) if (o.ContainsKey(k) && Array.IndexOf(Stay, k) < 0) o[k] = v?.DeepClone();
+                var next = JsonSerializer.Deserialize<AppState>(o); if (next == null) return "That file couldn't be read.";
+                State = next; Repair(); Save(); return null;
+            }
+            catch { return "That file couldn't be read."; }
+        }
+
         public static void Load()
         {
             try
@@ -229,10 +261,16 @@ namespace LucadoBooster.Core
                 try { File.Copy(FilePath, FilePath + ".broken", true); } catch { }
                 State = new AppState();
             }
+            Repair();
+        }
+
+        private static void Repair()
+        {
             // reading from the file drops the "upper and lower case are the same" rule for folder names, so put it back
             State.Profiles = new Dictionary<string, GameProfile>(State.Profiles ?? new(), StringComparer.OrdinalIgnoreCase);
             State.Played ??= new(); State.HelpKey ??= "";
             State.Hud ??= new(); State.Crosshair ??= new(); State.Hotkeys ??= new(); State.CloseList ??= new(); State.PausedServices ??= new();
+            State.Trials = new HashSet<string>(State.Trials ?? new(), StringComparer.OrdinalIgnoreCase);
             State.Skipped = new HashSet<string>(State.Skipped ?? new(), StringComparer.OrdinalIgnoreCase);
         }
 

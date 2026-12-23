@@ -14,6 +14,10 @@ namespace LucadoBooster.Core
         public string Folder { get; set; } = "";
         public string Exe { get; set; } = "";
         public string Source { get; set; } = "";
+        /// <summary>How the launcher itself starts it. Many games refuse to run from their exe alone.</summary>
+        public string Launch { get; set; } = "";
+        /// <summary>The cover its launcher already keeps on this PC.</summary>
+        public string Cover { get; set; } = "";
     }
 
     /// <summary>
@@ -61,7 +65,7 @@ namespace LucadoBooster.Core
                     if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(dir)) continue;
                     if (Regex.IsMatch(name, "Steamworks|Redistributable|Proton|Steam Linux Runtime|SteamVR", RegexOptions.IgnoreCase)) continue;
                     string folder = Path.Combine(apps, "common", dir);
-                    yield return new Game { Name = name, Folder = folder, Exe = BestExe(folder), Source = "Steam" };
+                    yield return new Game { Name = name, Folder = folder, Exe = BestExe(folder), Source = "Steam", Launch = Regex.IsMatch(Field(text, "appid"), "^\\d+$") ? "steam://rungameid/" + Field(text, "appid") : "", Cover = SteamCover(root, Field(text, "appid")) };
                 }
             }
         }
@@ -81,7 +85,7 @@ namespace LucadoBooster.Core
                     string folder = r.TryGetProperty("InstallLocation", out var l) ? l.GetString() : null;
                     string exe = r.TryGetProperty("LaunchExecutable", out var e) ? e.GetString() : null;
                     if (!string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(folder))
-                        g = new Game { Name = name, Folder = folder, Exe = string.IsNullOrEmpty(exe) ? BestExe(folder) : Path.Combine(folder, exe), Source = "Epic" };
+                        g = new Game { Name = name, Folder = folder, Exe = string.IsNullOrEmpty(exe) ? BestExe(folder) : Path.Combine(folder, exe), Source = "Epic", Launch = r.TryGetProperty("AppName", out var a) && Regex.IsMatch(a.GetString() ?? "", "^[\\w.-]+$") ? $"com.epicgames.launcher://apps/{a.GetString()}?action=launch&silent=true" : "" };
                 }
                 catch { }
                 if (g != null) yield return g;
@@ -168,6 +172,19 @@ namespace LucadoBooster.Core
                         if (g != null) yield return g;
                     }
                 }
+        }
+
+        private static string SteamCover(string root, string id)
+        {
+            try
+            {
+                if (id.Length == 0) return "";
+                string cache = Path.Combine(root, "appcache", "librarycache"), flat = Path.Combine(cache, id + "_library_600x900.jpg"), dir = Path.Combine(cache, id);
+                if (File.Exists(flat)) return flat;
+                // newer Steam keeps a folder per game, sometimes with one more folder inside
+                return Directory.Exists(dir) ? new[] { "library_600x900.jpg", "library_capsule.jpg" }.SelectMany(n => Directory.EnumerateFiles(dir, n, SearchOption.AllDirectories)).FirstOrDefault() ?? "" : "";
+            }
+            catch { return ""; }
         }
 
         private static string Field(string acf, string key)

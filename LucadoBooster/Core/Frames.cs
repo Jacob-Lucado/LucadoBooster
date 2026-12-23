@@ -20,7 +20,9 @@ namespace LucadoBooster.Core
         private static readonly object Gate = new();
         private static readonly Queue<(double at, double ms)> _recent = new();   // the last few seconds
         private static readonly int[] _histogram = new int[4000];                 // whole session, a quarter of a millisecond per box
-        private static double _last = -1, _sum;
+        /// <summary>A frame that took far longer than the ones around it: when, and how many milliseconds.</summary>
+        public static event Action<DateTime, double> Hitch;
+        private static double _last = -1, _sum, _usual;
         private static long _count;
         private static readonly Dictionary<int, int> _seen = new();
 
@@ -31,7 +33,7 @@ namespace LucadoBooster.Core
 
         public static void Watch(int pid)
         {
-            lock (Gate) { Pid = pid; _recent.Clear(); Array.Clear(_histogram); _last = -1; _sum = 0; _count = 0; }
+            lock (Gate) { Pid = pid; _recent.Clear(); Array.Clear(_histogram); _last = -1; _sum = 0; _count = 0; _usual = 0; }
             if (pid != 0) Open();
         }
 
@@ -64,6 +66,7 @@ namespace LucadoBooster.Core
             int id = (int)e.ID;
             // 42 and 55 are "a frame is being shown" for DirectX 10 to 12, 1 is the same for DirectX 9
             if (!(e.ProviderGuid == Dxgi && id is 42 or 55 || e.ProviderGuid == D3D9 && id == 1)) return;
+            double hitch = 0;
             lock (Gate)
             {
                 _seen[e.ProcessID] = _seen.GetValueOrDefault(e.ProcessID) + 1;
@@ -77,11 +80,15 @@ namespace LucadoBooster.Core
                     {
                         _recent.Enqueue((at, ms));
                         _histogram[Math.Min(_histogram.Length - 1, (int)(ms * 4))]++; _sum += ms; _count++;
+                        // three times the normal frame, and long enough to notice. Slow frames count a little less towards what's normal.
+                        if (_count > 120 && ms > 50 && ms > _usual * 3) hitch = ms;
+                        _usual = _usual == 0 ? ms : _usual * 0.98 + Math.Min(ms, _usual * 3) * 0.02;
                     }
                     while (_recent.Count > 0 && at - _recent.Peek().at > 5000) _recent.Dequeue();
                 }
                 _last = at;
             }
+            if (hitch > 0) try { Hitch?.Invoke(e.TimeStamp, hitch); } catch { }
         }
 
         /// <summary>Right now: frames per second over the last second, the slowest 1% of the last five, and the newest frame time.</summary>

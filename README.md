@@ -12,6 +12,11 @@ A set-it-and-forget-it game booster for Windows. Start a game and it's boosted. 
 - **50 Windows tweaks** in one-click bundles (Game Mode, mouse acceleration, power throttling, Game Bar captures and more). Each says what it does and undoes cleanly.
 - **Per-game profiles:** priority, cores, fullscreen optimizations, notifications, GPU and more, set separately for each game.
 - **Session reports:** a CPU, GPU and RAM timeline for every session, with the peaks, what was running, and the frame rate (average, 1% low and 0.1% low).
+- **Stutter detective:** writes down every hitch with what got busy at that moment, and shows who gets in the way most.
+- **Does it help?** Plays a game with and without the boost in turns and compares your real frame rates.
+- **Crash doctor:** explains game crashes, blue screens and driver restarts from Windows' own records, with what to try.
+- **Gear test:** mouse report rate and faulty double clicks, keys held at once, and stick drift.
+- **Games with covers**, a jump-back-in row, session pictures to share, drive health, and a settings file for your next PC.
 - **Overlay:** frame rate, frame graph, CPU, GPU, memory, ping and clock over your game, plus a crosshair you can design. Nothing is injected into the game.
 - **Makes room:** closes the programs you pick before a game and opens them again after, pauses Windows services while you play, and clears cached memory when it runs low.
 - **Shortcut keys** for the overlay, crosshair, freeing memory and autopilot.

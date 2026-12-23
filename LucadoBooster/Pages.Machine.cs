@@ -36,6 +36,7 @@ namespace LucadoBooster
                 c.Width = 330; drives.Children.Add(c);
             }
             Add(drives);
+            Add(HealthCard());
             if (_scanStatus.Length > 0) Add(Card(Stack(Sub(_scanStatus), _scanCts != null ? Row(Btn("Stop", () => _scanCts?.Cancel(), false, true)) : null)));
 
             if (_scan != null)
@@ -295,6 +296,9 @@ namespace LucadoBooster
                 Row(Native.IsAdmin ? null : Btn("Restart as administrator", Elevation.Restart, true),
                     Native.IsAdmin ? Btn(task ? "Stop starting as admin at sign-in" : "Start as admin at sign-in", () => { string e = Elevation.SetLogonTask(!task); Toast(e ?? (task ? "Removed the sign-in task." : "Done: Lucado Booster starts with administrator rights when you sign in, without a prompt.")); Render(); }) : null),
                 task ? Sub("A sign-in task starts Lucado Booster with administrator rights, so the autopilot can use every tweak.") : null)));
+            Add(Card(Stack(H2("Back up your settings"), Sub("Your settings, game profiles, rules, overlay and crosshair in one file, for a new PC or a friend. Play history and undo points stay here."),
+                Row(Btn("Save to a file", () => { var d = new Microsoft.Win32.SaveFileDialog { FileName = "Lucado Booster settings.json", Filter = "Settings|*.json" }; if (d.ShowDialog(this) == true) try { Store.Export(d.FileName); Toast("Saved."); } catch (Exception e) { Toast(e.Message); } }),
+                    Btn("Load from a file", () => { var d = new Microsoft.Win32.OpenFileDialog { Filter = "Settings|*.json" }; if (d.ShowDialog(this) != true || !Confirm("Replace your settings with the ones in this file? Your play history stays.")) return; string e = Store.Import(d.FileName); Toast(e ?? "Settings loaded."); if (e == null) { WinStartup.Apply(Store.State.StartWithWindows); Keep(); UpdateChrome(); } Render(); })))));
             var upd = Sub(Updater.LastMessage);
             Action<string> onStatus = m => Dispatcher.BeginInvoke(() => upd.Text = m);
             Updater.Status += onStatus; upd.Unloaded += (_, _) => Updater.Status -= onStatus;

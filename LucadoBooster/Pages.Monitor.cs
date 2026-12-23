@@ -79,7 +79,9 @@ namespace LucadoBooster
 
             // what's happening now
             if (Autopilot.Current != null)
-                Add(Card(Stack(Label("Boosting now"), H2($"🔥 {Autopilot.Current.Name}"), Sub($"Since {Autopilot.CurrentSince:h:mm tt} · from {Autopilot.Current.Source}"), Wrap(Autopilot.CurrentApplied.Select(a => (UIElement)Chip(a)).ToArray()))));
+                Add(Card(Stack(Label(Autopilot.Plain ? "Playing without the boost" : "Boosting now"), H2(Autopilot.Current.Name), Sub($"Since {Autopilot.CurrentSince:h:mm tt} · from {Autopilot.Current.Source}"), Wrap(Autopilot.CurrentApplied.Select(a => (UIElement)Chip(a)).ToArray()))));
+
+            if (JumpBack() is UIElement jump) Add(jump);
 
             // findings
             Add(T($"Findings · {findings.Count} open", 12, "Muted", FontWeights.Bold, new Thickness(0, 6, 0, 8)));
@@ -89,6 +91,7 @@ namespace LucadoBooster
                 string col = f.Level == "Fix now" ? "Bad" : f.Level == "Worth fixing" ? "Warn" : "Accent";
                 var d = new DockPanel();
                 if (f.Fix != null) { var b = Btn(f.Level == "Note" && !Native.IsAdmin && f.Title.Contains("administrator") ? "Restart as admin" : "Fix", () => { Toast(f.Fix() ?? $"Fixed: {f.Title}"); Hw.Screen(); Render(); }, f.Level == "Fix now", false); DockPanel.SetDock(b, Dock.Right); b.VerticalAlignment = VerticalAlignment.Center; d.Children.Add(b); }
+                else if (f.Page != null) { var b = Btn("Show me", () => Go(f.Page)); DockPanel.SetDock(b, Dock.Right); b.VerticalAlignment = VerticalAlignment.Center; d.Children.Add(b); }
                 var bar = new Border { Width = 3, Background = B(col), CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 14, 0) }; DockPanel.SetDock(bar, Dock.Left); d.Children.Add(bar);
                 var title = new StackPanel { Orientation = Orientation.Horizontal }; title.Children.Add(T(f.Title, 14.5, "Text", FontWeights.SemiBold)); title.Children.Add(Tag(f.Level, col));
                 d.Children.Add(Stack(title, Sub(f.Detail)));
@@ -208,6 +211,7 @@ namespace LucadoBooster
                 Sub("The black box opens by itself when autopilot boosts a game and closes when it exits. Only boosted games are recorded, and nothing leaves your PC."));
             if (Autopilot.Current != null) { var sp = new Spark { Source = () => Live.CpuHist, Height = 60 }; _live.Add(sp.InvalidateVisual); top.Children.Add(sp); }
             Add(Card(top));
+            Add(Suspects());
             if (all.Count == 0) { Add(Card(Sub("No sessions yet. Play a game from your library with autopilot on and it shows up here afterwards."))); return; }
 
             Add(T($"By game · {all.Select(x => x.Game).Distinct().Count()}", 12, "Muted", FontWeights.Bold, new Thickness(0, 4, 0, 8)));
@@ -218,6 +222,7 @@ namespace LucadoBooster
                 var stats = Stack(KV("CPU average", $"{runs.Average(x => x.AvgCpu):0}%"), KV("GPU average", $"{runs.Average(x => x.AvgGpu):0}%"), KV("Peak memory", $"{runs.Max(x => x.PeakRamPct):0}%"), runs.Any(x => x.AvgFps > 0) ? KV("Average FPS", $"{runs.Where(x => x.AvgFps > 0).Average(x => x.AvgFps):0}", "Good") : null);
                 stats.Width = 230; DockPanel.SetDock(stats, Dock.Right); d.Children.Add(stats);
                 string compare = runs.Count < 2 ? "One run so far, nothing to compare yet." : Compare(runs);
+                if (runs.Any(x => x.Plain)) compare = Trial.Check(runs.Where(x => x.AvgFps > 0 && (x.Ended - x.Started).TotalMinutes >= 5).ToList()).Verdict;
                 d.Children.Add(Stack(T(g.Key, 16, "Text", FontWeights.Bold), Row(Chip($"{runs.Count} run{(runs.Count == 1 ? "" : "s")} · {Hours(hrs)}")), Sub(compare)));
                 Add(Card(d, new Thickness(0, 0, 0, 8)));
             }
@@ -236,8 +241,8 @@ namespace LucadoBooster
                               r.PeakCpu >= 98 ? $"The CPU hit {r.PeakCpu:0}%: this game was CPU-bound at times. Closing background apps or a lower crowd/physics setting helps." :
                               r.AvgGpu >= 95 ? "The graphics card ran flat out: lower resolution scale or turn on DLSS/FSR for more frames." :
                               $"Peak CPU {r.PeakCpu:0}% and peak memory {r.PeakRamPct:0}%: nothing in this session was close to a limit.";
-                var title = new StackPanel { Orientation = Orientation.Horizontal }; title.Children.Add(T(r.Game, 16, "Text", FontWeights.Bold)); title.Children.Add(Tag(Hours((r.Ended - r.Started).TotalHours), "Muted"));
-                d.Children.Add(Stack(title, Mono($"{r.Started:MMM d, yyyy h:mm tt}", 11, "Muted"), chart, Wrap(r.Applied.Select(a => (UIElement)Chip(a)).ToArray()), Sub(note)));
+                var title = new StackPanel { Orientation = Orientation.Horizontal }; title.Children.Add(T(r.Game, 16, "Text", FontWeights.Bold)); title.Children.Add(Tag(Hours((r.Ended - r.Started).TotalHours), "Muted")); if (r.Plain) title.Children.Add(Tag("without the boost", "Purple"));
+                d.Children.Add(Stack(title, Mono($"{r.Started:MMM d, yyyy h:mm tt}", 11, "Muted"), chart, Wrap(r.Applied.Select(a => (UIElement)Chip(a)).ToArray()), Sub(note), StutterList(r), Row(Btn("Copy picture", () => { try { Clipboard.SetImage(Picture(r)); Toast("Copied. Paste it into Discord or a post."); } catch (Exception e) { Toast(e.Message); } }, false, true), Btn("Save picture", () => SavePicture(r), false, true))));
                 Add(Card(d, new Thickness(0, 0, 0, 10)));
             }
             Add(Row(Btn("Forget history", () => { if (MessageBox.Show(this, "Delete every recorded session?", "Lucado Booster", MessageBoxButton.YesNo) == MessageBoxResult.Yes) { Store.State.Sessions.Clear(); Store.Save(); Render(); } })));
