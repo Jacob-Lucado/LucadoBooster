@@ -80,8 +80,9 @@ namespace LucadoBooster
         public static DockPanel KV(string k, string v, string vb = "Text")
         {
             var d = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
-            var val = Mono(v, 12.5, vb); val.TextAlignment = TextAlignment.Right; DockPanel.SetDock(val, Dock.Right); val.TextWrapping = TextWrapping.NoWrap;
-            d.Children.Add(val); d.Children.Add(Sub(k));
+            var val = Mono(v, 12.5, vb); val.TextAlignment = TextAlignment.Right; val.Margin = new Thickness(12, 0, 0, 0);
+            // the name keeps its place and a long value wraps next to it
+            var key = Sub(k); key.TextWrapping = TextWrapping.NoWrap; DockPanel.SetDock(key, Dock.Left); d.Children.Add(key); d.Children.Add(val);
             return d;
         }
 

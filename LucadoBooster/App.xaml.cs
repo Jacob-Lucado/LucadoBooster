@@ -44,6 +44,7 @@ namespace LucadoBooster
             new Thread(() => { while (true) { wake.WaitOne(); Dispatcher.BeginInvoke(ShowWindow); } }) { IsBackground = true }.Start();
 
             Store.Load();
+            if (e.Args.Contains("--shots")) Store.State.AutoUpdate = false; // the test copy would replace itself halfway through
             Hw.Read();
             Live.Start();
             // live numbers run all the time (not only while the window is open), since the session black box reads them
