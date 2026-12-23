@@ -41,6 +41,8 @@ namespace LucadoBooster
             dots.Children.Add(Dot("System drive", $"{sysFull:0}% full", sysFull > 90 ? "Bad" : "Text"));
             dots.Children.Add(Dot("Games", Autopilot.Library.Count.ToString(), "Text"));
             strip.Children.Add(dots);
+            // on a narrow window the dials go under the facts instead of squashing them
+            strip.SizeChanged += (_, e) => { bool slim = e.NewSize.Width < 860; DockPanel.SetDock(gauges, slim ? Dock.Bottom : Dock.Right); gauges.Margin = new Thickness(0, slim ? 6 : 0, 0, 0); };
             Add(Card(strip));
 
             // condition + this machine
@@ -135,7 +137,7 @@ namespace LucadoBooster
         {
             Head("Processes", "What's running, heaviest first. Change a priority or cores now, or press Keep to make it stick every time that program starts.");
             var samples = new Dictionary<int, TimeSpan>(); var at = DateTime.Now;
-            var find = new TextBox { Text = _procFilter, Width = 280 };
+            var find = new TextBox { Text = _procFilter, Width = 280, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
             var list = new StackPanel();
             find.TextChanged += (_, _) => { _procFilter = find.Text; Fill(); };
             Add(Row(find, Btn("Free memory", () => Toast($"Freed {Hw.Size(Math.Max(0, Memory.TrimAll()))} of memory.")), Btn("Refresh", Fill)));
@@ -269,7 +271,7 @@ namespace LucadoBooster
             double idx = last == null ? 0 : new Bench.Result { Single = last.CpuSingle, Multi = last.CpuMulti, MemGBs = last.MemoryGBs, DiskW = last.DiskWriteMBs, DiskR = last.DiskReadMBs, TimerMs = 1 }.Index;
             var dial = new Gauge { Caption = "Lucado index", Value = () => idx, Max = Math.Max(4000, idx * 1.2), Width = 140, Height = 140, Color = B("Purple") };
             DockPanel.SetDock(dial, Dock.Right); head.Children.Add(dial);
-            var note = new TextBox { Text = "", Width = 220 };
+            var note = new TextBox { Text = "", Width = 220, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             Button run = null, prove = null;
             run = Btn("Run suite", async () =>
             {

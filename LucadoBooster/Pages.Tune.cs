@@ -20,7 +20,7 @@ namespace LucadoBooster
             var fits = Tweaks.All.Where(t => t.Fits()).ToList();
             int on = fits.Count(t => t.Applied), locked = fits.Count(t => t.Locked && !t.Applied), offCount = fits.Count - on - locked;
             var listHost = new StackPanel();
-            var find = new TextBox { Text = _twFind, Width = 260 };
+            var find = new TextBox { Text = _twFind, Width = 260, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
             find.TextChanged += (_, _) => { _twFind = find.Text; Rebuild(); };
             var safeOpen = fits.Where(t => !t.Applied && !t.Locked && t.Risk == Risk.Safe).ToList();
             var top = Stack(

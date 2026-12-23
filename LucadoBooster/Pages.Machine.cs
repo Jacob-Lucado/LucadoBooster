@@ -176,7 +176,7 @@ namespace LucadoBooster
                 catch (Exception e) { _drvStatus = "Windows Update didn't answer: " + e.Message; }
                 _drvBusy = false; Render();
             }, true);
-            check.IsEnabled = !_drvBusy;
+            check.IsEnabled = !_drvBusy; check.VerticalAlignment = VerticalAlignment.Center; check.Margin = new Thickness(16, 0, 0, 0);
             DockPanel.SetDock(check, Dock.Right); head.Children.Add(check);
             head.Children.Add(Stack(H2("Updates"), Sub(Drivers.LastCheck == DateTime.MinValue ? "Not checked yet." : $"Last checked {Drivers.LastCheck:MMM d, h:mm tt}." + (Store.State.DriverAutoCheck ? " Checks again by itself every week." : ""))));
             var box = Stack(head);
@@ -246,7 +246,7 @@ namespace LucadoBooster
                 Store.Save(); Render();
                 Toast(stuck == 0 ? "Everything is back the way it was." : $"{stuck} change(s) need administrator rights to put back. Restart as administrator and try again.");
             }, true);
-            undo.IsEnabled = live > 0; DockPanel.SetDock(undo, Dock.Right); top.Children.Add(undo);
+            undo.IsEnabled = live > 0; undo.VerticalAlignment = VerticalAlignment.Center; undo.Margin = new Thickness(16, 0, 0, 0); DockPanel.SetDock(undo, Dock.Right); top.Children.Add(undo);
             top.Children.Add(Stack(Label("Every change, and the way back"), T(live == 0 ? "Nothing changed right now" : $"{live} change(s) in effect", 22, "Text", FontWeights.Bold),
                 Sub("Lucado Booster writes down the old value before it changes anything and keeps it until you undo it. This list survives restarts and updates.")));
             Add(Card(top));

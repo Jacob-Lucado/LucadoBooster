@@ -73,7 +73,7 @@
         <Grid>
             <Image Source="Assets/creator.png" Width="460" Opacity="0.04" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
             <ScrollViewer x:Name="Scroller" Padding="26,22">
-                <StackPanel x:Name="Page" />
+                <StackPanel x:Name="Page" MaxWidth="1500" />
             </ScrollViewer>
         </Grid>
     </DockPanel>
