@@ -20,7 +20,9 @@
   <ItemGroup>
     <Resource Include="Assets\creator.png" />
     <Resource Include="Assets\pit.png" />
-    <Resource Include="Assets\LucadoPit.ttf" />
+    <Resource Include="Assets\*.ttf" />
+    <Resource Include="Assets\driver-*.png" />
+    <Resource Include="Assets\track-*.jpg" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.1.23" />

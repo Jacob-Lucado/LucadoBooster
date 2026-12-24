@@ -18,7 +18,7 @@ namespace LucadoBooster
         private string _raceGame = "";
         private bool _racing;
 
-        private static TextBlock Ink(TextBlock t) { t.Foreground = B("Ink"); return t; }
+        private static TextBlock Ink(TextBlock t) { t.Foreground = B("HeroInk"); return t; }
 
         private void HomePage()
         {
@@ -26,19 +26,11 @@ namespace LucadoBooster
             var jobs = findings.Where(f => f.Level != "Note").ToList(); var notes = findings.Where(f => f.Level == "Note").ToList();
             var now = Autopilot.Current;
 
-            // ----- the driver -----
-            var pit = new Image { Source = new BitmapImage(new Uri("pack://application:,,,/Assets/pit.png")), Stretch = Stretch.Uniform, Margin = new Thickness(0, 14, 14, 0), VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Right, MaxHeight = 290 };
-            RenderOptions.SetBitmapScalingMode(pit, BitmapScalingMode.HighQuality);
+            // ----- the top, drawn the theme's way -----
             string head = now != null ? "On track" : Findings.Verdict(Findings.Score(findings));
             string line = now != null ? $"{now.Name} since {Autopilot.CurrentSince:h:mm tt}{(Autopilot.Plain ? ", without the boost" : "")}. Everything goes back when you close it."
                 : jobs.Count == 0 ? "Nib checked everything over and found nothing to fix." : $"Nib found {jobs.Count} job{(jobs.Count == 1 ? "" : "s")} to do on this PC first.";
-            var words = Stack(Ink(Big(head, 46, new Thickness(0))), Ink(T(line, 15.5, "Text", FontWeights.SemiBold, new Thickness(0, 4, 0, 0))));
-            if (now != null) words.Children.Add(Row(Autopilot.CurrentApplied.Select(a => (UIElement)Chip(a)).ToArray())); else words.Children.Add(StartLights());
-            words.Margin = new Thickness(28, 26, 10, 26); words.VerticalAlignment = VerticalAlignment.Center;
-            var hero = new Grid(); hero.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.25, GridUnitType.Star) }); hero.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            Grid.SetColumn(pit, 1); hero.Children.Add(words); hero.Children.Add(pit);
-            hero.SizeChanged += (_, e) => { bool slim = e.NewSize.Width < 640; pit.Visibility = slim ? Visibility.Collapsed : Visibility.Visible; hero.ColumnDefinitions[1].Width = slim ? new GridLength(0) : new GridLength(1, GridUnitType.Star); };
-            Add(new Border { Background = B("Accent"), CornerRadius = new CornerRadius(28), Child = hero, Margin = new Thickness(0, 0, 0, 14) });
+            Add(new Hero(Looks.Now, Looks.Top, head, line, now != null ? Row(Autopilot.CurrentApplied.Select(a => (UIElement)Chip(a)).ToArray()) : StartLights(), Looks.LastGame?.Cover, _live) { Margin = new Thickness(0, 0, 0, 14) });
 
             // ----- gears and shift lights -----
             var gears = new WrapPanel();
@@ -147,7 +139,7 @@ namespace LucadoBooster
                 }
                 finally { _racing = false; go.IsEnabled = pick.IsEnabled = true; }
             });
-            go.Background = B("Ink"); go.Foreground = B("Text"); go.BorderBrush = B("Ink");
+            go.Background = B("HeroInk"); go.Foreground = B("Hero"); go.BorderBrush = B("HeroInk");
             return Stack(box, say, Row(pick, go));
         }
 

@@ -2,8 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Lucado Booster" Width="1280" Height="860" MinWidth="860" MinHeight="560"
-        Foreground="{StaticResource Text}" FontFamily="Segoe UI Variable Text, Segoe UI"
-        Background="{StaticResource Bg}" WindowStartupLocation="CenterScreen">
+        Foreground="{DynamicResource Text}" FontFamily="Segoe UI Variable Text, Segoe UI"
+        Background="{DynamicResource Bg}" WindowStartupLocation="CenterScreen">
     <DockPanel>
         <!--  the rooms, across the top  -->
         <Border DockPanel.Dock="Top" Padding="26,16,20,0">
@@ -11,10 +11,11 @@
                 <DockPanel x:Name="Top">
                     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,22,0">
                         <Image Source="Assets/creator.png" Width="34" Height="34" Margin="0,0,10,0" />
-                        <TextBlock x:Name="Brand" Text="Lucado Booster" FontFamily="{StaticResource Big}" FontSize="19" VerticalAlignment="Center" TextWrapping="NoWrap" />
+                        <TextBlock x:Name="Brand" Text="Lucado Booster" FontFamily="{DynamicResource Big}" FontSize="19" VerticalAlignment="Center" TextWrapping="NoWrap" />
                     </StackPanel>
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="PaletteBtn" Style="{StaticResource Icon}" Content="&#xE721;" ToolTip="Find anything (Ctrl+K)" AutomationProperties.Name="Find anything" />
+                        <Button x:Name="LooksBtn" Style="{StaticResource Icon}" Content="&#xE790;" ToolTip="Themes" AutomationProperties.Name="Themes" />
                         <Button x:Name="HelpBtn" Style="{StaticResource Icon}" Content="&#xE897;" ToolTip="Help" AutomationProperties.Name="Help" />
                         <Button x:Name="AccountBtn" Style="{StaticResource Icon}" Content="&#xE77B;" ToolTip="Game Junkies" AutomationProperties.Name="Game Junkies" />
                         <Button x:Name="SettingsBtn" Style="{StaticResource Icon}" Content="&#xE713;" ToolTip="Settings" AutomationProperties.Name="Settings" Margin="0,0,10,0" />
@@ -32,8 +33,8 @@
                 <StackPanel x:Name="Page" MaxWidth="1240" />
             </ScrollViewer>
             <!--  a note that pops up when something happened, then leaves  -->
-            <Border x:Name="Note" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="20,0,20,18" MaxWidth="720" CornerRadius="16" Padding="18,11" Background="{StaticResource Text}">
-                <TextBlock x:Name="NoteText" Foreground="#2A1206" FontWeight="SemiBold" FontSize="13.5" />
+            <Border x:Name="Note" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="20,0,20,18" MaxWidth="720" CornerRadius="16" Padding="18,11" Background="{DynamicResource Text}">
+                <TextBlock x:Name="NoteText" Foreground="{DynamicResource Bg}" FontWeight="SemiBold" FontSize="13.5" />
             </Border>
         </Grid>
     </DockPanel>

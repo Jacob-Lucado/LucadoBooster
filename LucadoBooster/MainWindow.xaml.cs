@@ -28,8 +28,8 @@ namespace LucadoBooster
             ("overlay", "Overlay", "Race day"), ("sessions", "Sessions", "Race day"), ("play", "Play time", "Race day"),
             ("tweaks", "Tweaks", "Workshop"), ("startup", "Startup apps", "Workshop"), ("procs", "Processes", "Workshop"), ("drivers", "Drivers", "Workshop"), ("storage", "Storage", "Workshop"),
             ("bench", "Benchmark", "Test track"), ("gear", "Gear test", "Test track"), ("net", "Network", "Test track"), ("crashes", "Crash doctor", "Test track"), ("system", "System", "Test track"),
-            // these three are the icons in the corner
-            ("settings", "Settings", ""), ("account", "Game Junkies", ""), ("help", "Help", "")
+            // these are the icons in the corner
+            ("settings", "Settings", ""), ("account", "Game Junkies", ""), ("looks", "Themes", ""), ("help", "Help", "")
         };
 
         // power modes, slowest to fastest, by Windows' plan ids
@@ -52,9 +52,9 @@ namespace LucadoBooster
             SizeChanged += (_, e) => { Brand.Visibility = e.NewSize.Width < 1080 ? Visibility.Collapsed : Visibility.Visible; BoostBtn.Visibility = e.NewSize.Width < 900 ? Visibility.Collapsed : Visibility.Visible; foreach (var r in _rooms.Values) r.FontSize = e.NewSize.Width < 780 ? 14 : 17; };
             BuildNav();
             PaletteBtn.Click += (_, _) => Palette(); BoostBtn.Click += (_, _) => BoostNow();
-            HelpBtn.Click += (_, _) => Go("help"); AccountBtn.Click += (_, _) => Go("account"); SettingsBtn.Click += (_, _) => Go("settings");
+            HelpBtn.Click += (_, _) => Go("help"); LooksBtn.Click += (_, _) => Go("looks"); Looks.Changed += () => Dispatcher.BeginInvoke(() => { DressBar(); PaintNav(); Render(); }); SourceInitialized += (_, _) => DressBar(); AccountBtn.Click += (_, _) => Go("account"); SettingsBtn.Click += (_, _) => Go("settings");
             _noteTimer.Tick += (_, _) => { _noteTimer.Stop(); Note.Visibility = Visibility.Collapsed; };
-            Autopilot.Changed += () => Dispatcher.BeginInvoke(() => { if (_page is "home" or "pilot" or "sessions") Render(); });
+            Autopilot.Changed += () => Dispatcher.BeginInvoke(() => { Looks.GameChanged(); if (_page is "home" or "pilot" or "sessions") Render(); });
             Balancer.Event += e => Dispatcher.BeginInvoke(() => { if (_page == "home") Toast(e); });
             _tick.Tick += (_, _) => { foreach (var a in _live.ToList()) try { a(); } catch { } };
             _tick.Start();
@@ -101,7 +101,7 @@ namespace LucadoBooster
                 }
             }
             if (_navButtons.TryGetValue(_page, out var on)) on.IsChecked = true;
-            foreach (var (b, id) in new[] { (HelpBtn, "help"), (AccountBtn, "account"), (SettingsBtn, "settings") }) b.Foreground = B(id == _page ? "Accent" : "Text");
+            foreach (var (b, id) in new[] { (HelpBtn, "help"), (AccountBtn, "account"), (LooksBtn, "looks"), (SettingsBtn, "settings") }) b.Foreground = B(id == _page ? "Accent" : "Text");
         }
 
         private void UpdateBadges()
@@ -140,6 +140,7 @@ namespace LucadoBooster
                 case "play": PlayPage(); break;
                 case "help": HelpPage(); break;
                 case "account": AccountPage(); break;
+                case "looks": LooksPage(); break;
                 case "gear": GearPage(); break;
                 case "crashes": CrashesPage(); break;
                 case "bench": BenchPage(); break;
@@ -232,6 +233,7 @@ namespace LucadoBooster
             actions.Add(("Check for updates", async () => await Updater.CheckNow()));
             actions.Add((Store.State.AutoBoost ? "Turn autopilot off" : "Turn autopilot on", () => { Store.State.AutoBoost = !Store.State.AutoBoost; Store.Save(); UpdateChrome(); }));
             if (!Native.IsAdmin) actions.Add(("Restart as administrator", Elevation.Restart));
+            foreach (var l in Looks.Mine.Concat(Looks.Built)) actions.Add(("Theme: " + l.Name, () => Looks.Use(l.Id)));
             foreach (var g in Autopilot.Library.Where(CanPlay)) actions.Add(("Play " + g.Name, () => PlayGame(g)));
             foreach (var t in Tweaks.All.Where(t => t.Fits())) actions.Add(((t.Applied ? "Revert: " : "Apply: ") + t.Name, () => { string err = t.Applied ? Tweaks.RevertOne(t) : Tweaks.ApplyOne(t); Toast(err ?? $"Done: {t.Name}"); Render(); }));
 
@@ -273,7 +275,10 @@ namespace LucadoBooster
         {
             TestGame(); System.IO.Directory.CreateDirectory(dir);
             System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "log.txt"), $"headline letters: {(new Typeface(BigFont, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal).TryGetGlyphTypeface(out var gt) ? string.Join(",", gt.FamilyNames.Values) : "none")}\n");
-            return SizeTour.Run(this, dir, Pages.Select(p => (p.id, (Func<Task>)(() => { Go(p.id); return Task.CompletedTask; }))).Append(("signedin", () => { Account.Demo(); Go("account"); return Task.CompletedTask; })), new[] { (700, 440), (860, 560), (1320, 860), (2560, 1400) }, done);
+            return SizeTour.Run(this, dir, Pages.Select(p => (p.id, (Func<Task>)(() => { Go(p.id); return Task.CompletedTask; }))).Append(("signedin", () => { Account.Demo(); Go("account"); return Task.CompletedTask; }))
+                .Concat(Looks.Built.Skip(1).Select(l => ("look-" + l.Id, (Func<Task>)(async () => { Looks.Use(l.Id); await Task.Delay(300); Go("home"); }))))
+                .Append(("in-snow", async () => { Looks.Use("snow"); await Task.Delay(300); Go("tweaks"); })).Append(("in-clean", async () => { Looks.Use("clean"); await Task.Delay(300); Go("overlay"); }))
+                .Where(p => Environment.GetCommandLineArgs() is var a && (Array.IndexOf(a, "--only") is var o && (o < 0 || o + 1 >= a.Length || p.Item1.StartsWith(a[o + 1], StringComparison.Ordinal)))), new[] { (700, 440), (860, 560), (1320, 860), (2560, 1400) }, done);
         }
 
         public async Task Shots(string dir, Action done)

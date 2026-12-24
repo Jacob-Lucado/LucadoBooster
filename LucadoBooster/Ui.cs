@@ -16,7 +16,7 @@ namespace LucadoBooster
 
         public static TextBlock T(string text, double size = 13, string brush = "Text", FontWeight? weight = null, Thickness? margin = null)
             => new() { Text = text, FontSize = size, Foreground = B(brush), FontWeight = weight ?? FontWeights.Normal, Margin = margin ?? new Thickness(0), TextWrapping = TextWrapping.Wrap };
-        public static readonly FontFamily BigFont = (FontFamily)Application.Current.Resources["Big"];
+        public static FontFamily BigFont => (FontFamily)Application.Current.Resources["Big"];
         /// <summary>Text in the big, friendly headline letters.</summary>
         public static TextBlock Big(string t, double size, Thickness? margin = null) { var x = T(t, size, "Text", null, margin ?? new Thickness(0, 0, 0, 4)); x.FontFamily = BigFont; return x; }
         public static TextBlock H1(string t) => Big(t, 34);
@@ -162,6 +162,9 @@ namespace LucadoBooster
     public sealed class Revs : FrameworkElement
     {
         public Func<double> Value = () => 0;
+        /// <summary>Colors of a theme that isn't on, for its picture.</summary>
+        public Paint Paint;
+        private Brush C(string k) => Paint?[k] ?? Ui.B(k);
         public Revs() { Height = 26; }
         protected override void OnRender(DrawingContext dc)
         {
@@ -169,7 +172,7 @@ namespace LucadoBooster
             for (int i = 0; i < n; i++)
             {
                 double h = ActualHeight * (0.45 + 0.55 * i / (n - 1));
-                dc.DrawRoundedRectangle(i < v ? Ui.B(i >= 14 ? "Bad" : i >= 10 ? "Accent" : "Good") : Ui.B("Track"), null, new Rect(i * (w + gap), ActualHeight - h, w, h), 3, 3);
+                dc.DrawRoundedRectangle(i < v ? C(i >= 14 ? "Bad" : i >= 10 ? "Accent" : "Good") : C("Track"), null, new Rect(i * (w + gap), ActualHeight - h, w, h), 3, 3);
             }
         }
     }

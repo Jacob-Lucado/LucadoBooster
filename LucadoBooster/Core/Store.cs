@@ -21,6 +21,11 @@ namespace LucadoBooster.Core
         public bool AutoUpdate { get; set; } = true;
         /// <summary>Where the window was and how big.</summary>
         public string WindowAt { get; set; } = "";
+        /// <summary>The theme that's on, and what was picked on top of it. An empty top is the theme's own.</summary>
+        public string Look { get; set; } = "pit";
+        public string LookTop { get; set; } = "";
+        public bool LookFromGame { get; set; }
+        public List<Look> MyLooks { get; set; } = new();
         public bool ProBalance { get; set; } = true;
         public bool FocusBoost { get; set; } = true;
         public bool PerformanceCores { get; set; } = true;

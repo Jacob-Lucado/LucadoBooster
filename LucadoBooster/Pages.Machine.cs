@@ -290,6 +290,7 @@ namespace LucadoBooster
                 Switch("Start with Windows", "Sits quietly in the tray so autopilot is always on.", s.StartWithWindows, v => { s.StartWithWindows = v; WinStartup.Apply(v); Store.Save(); }),
                 Switch("Update automatically", "Downloads new versions in the background and installs them when you're not playing.", s.AutoUpdate, v => { s.AutoUpdate = v; Store.Save(); }),
                 Switch("Clean up once a week", "Clears the safe items on the Storage page while you're not playing.", s.AutoCleanWeekly, v => { s.AutoCleanWeekly = v; Store.Save(); }))));
+            Add(Card(Stack(H2("Look"), Sub($"{Looks.Current.Name} is on. Pick another theme, mix them or make your own."), Row(Btn("Open Themes", () => Go("looks"), true)))));
             bool task = Elevation.HasLogonTask();
             Add(Card(Stack(H2("Administrator rights"),
                 Sub(Native.IsAdmin ? "Running as administrator: every tweak is unlocked." : "Running as a standard user. Per-user tweaks work; machine-wide ones (power settings, scheduling, network) need administrator rights."),
