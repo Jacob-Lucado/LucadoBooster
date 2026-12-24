@@ -50,7 +50,7 @@ namespace LucadoBooster
                 b.Click += (_, _) => { if (to != _mode) ShiftPower(to - _mode); };
                 gears.Children.Add(b);
             }
-            var pilot = Switch("Autopilot", Store.State.AutoBoost ? $"Watching {Autopilot.Library.Count} games. Start one and it's boosted." : "Off. Games run the way Windows left them.", Store.State.AutoBoost, v => { Store.State.AutoBoost = v; Store.Save(); Render(); });
+            var pilot = Switch("Autopilot", Store.State.AutoBoost ? $"Watching {Autopilot.Library.Count} game{(Autopilot.Library.Count == 1 ? "" : "s")}. Start one and it's boosted." : "Off. Games run the way Windows left them.", Store.State.AutoBoost, v => { Store.State.AutoBoost = v; Store.Save(); Render(); });
             pilot.Margin = new Thickness(0, 8, 0, 0);
             var gearCard = Card(Stack(H2("Gear"), gears, pilot));
 

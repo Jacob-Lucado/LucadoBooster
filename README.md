@@ -1,15 +1,19 @@
 # Lucado Booster
 
-A set-it-and-forget-it game booster for Windows. Start a game and it's boosted. Close it and your PC goes back to normal.
+Your PC is the kart, Nib the hamster is the driver, and this is the pit garage. Start a game and it's boosted. Close it and your PC goes back to normal.
 
 **Download:** [steamvaluechecker.com/booster](https://steamvaluechecker.com/booster) · Windows 10 and 11, 64-bit · one file, nothing to install, and it updates itself.
 
 ## What it does
 
+- **Pit board:** the jobs worth doing on this PC before you play, in plain words, with a button for each.
+- **Start the race:** pick a game and watch five start lights come on as memory, drive, screen, network and autopilot are checked. When they go green, your game starts.
+- **Gears:** five power modes from Super save to Super speed, one click each.
+- **Lap board:** your best average frame rate in every game, and whether the last session beat it.
 - **Boosts games by itself.** Autopilot finds your Steam, Epic, GOG, Xbox, Riot and Ubisoft games and boosts them the second they open: the top power plan, high priority, your fast cores, the high performance GPU and a tighter timer.
 - **Puts it all back.** When the game closes everything goes back the way it was, even after a crash. Every change is written down in the Journal so it can be undone.
 - **Tames background apps.** Eases browsers, cloud sync and updaters while you play and keeps the window you're using snappy. OBS, Discord and Streamify are left alone.
-- **50 Windows tweaks** in one-click bundles (Game Mode, mouse acceleration, power throttling, Game Bar captures and more). Each says what it does and undoes cleanly.
+- **50 Windows tweaks** in five one-click setups, from Warm-up lap to Full send (Game Mode, mouse acceleration, power throttling, Game Bar captures and more). Each says what it does and undoes cleanly.
 - **Per-game profiles:** priority, cores, fullscreen optimizations, notifications, GPU and more, set separately for each game.
 - **Session reports:** a CPU, GPU and RAM timeline for every session, with the peaks, what was running, and the frame rate (average, 1% low and 0.1% low).
 - **Stutter detective:** writes down every hitch with what got busy at that moment, and shows who gets in the way most.

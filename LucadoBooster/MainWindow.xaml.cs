@@ -235,7 +235,7 @@ namespace LucadoBooster
             foreach (var g in Autopilot.Library.Where(CanPlay)) actions.Add(("Play " + g.Name, () => PlayGame(g)));
             foreach (var t in Tweaks.All.Where(t => t.Fits())) actions.Add(((t.Applied ? "Revert: " : "Apply: ") + t.Name, () => { string err = t.Applied ? Tweaks.RevertOne(t) : Tweaks.ApplyOne(t); Toast(err ?? $"Done: {t.Name}"); Render(); }));
 
-            var win = new Window { Owner = this, Width = 560, Height = 440, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Background = B("Panel"), WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, BorderBrush = B("Line"), BorderThickness = new Thickness(1) };
+            var win = new Window { Owner = this, Foreground = B("Text"), FontFamily = FontFamily, Width = 560, Height = 440, WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, Background = B("Panel"), WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, BorderBrush = B("Line"), BorderThickness = new Thickness(1) };
             var box = new TextBox { Margin = new Thickness(12), Tag = "Type a page, a game or a tweak" };
             var list = new ListBox { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Foreground = B("Text"), Margin = new Thickness(6, 0, 6, 10) };
             void Fill() { list.Items.Clear(); foreach (var a in actions.Where(a => a.name.Contains(box.Text, StringComparison.OrdinalIgnoreCase)).Take(40)) list.Items.Add(new ListBoxItem { Content = a.name, Tag = a.run, Padding = new Thickness(8, 6, 8, 6), Foreground = B("Text") }); if (list.Items.Count > 0) list.SelectedIndex = 0; }
@@ -271,7 +271,8 @@ namespace LucadoBooster
         /// <summary>For testing: every page at several window sizes, then quit.</summary>
         public Task Sizes(string dir, Action done)
         {
-            TestGame();
+            TestGame(); System.IO.Directory.CreateDirectory(dir);
+            System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "log.txt"), $"headline letters: {(new Typeface(BigFont, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal).TryGetGlyphTypeface(out var gt) ? string.Join(",", gt.FamilyNames.Values) : "none")}\n");
             return SizeTour.Run(this, dir, Pages.Select(p => (p.id, (Func<Task>)(() => { Go(p.id); return Task.CompletedTask; }))).Append(("signedin", () => { Account.Demo(); Go("account"); return Task.CompletedTask; })), new[] { (700, 440), (860, 560), (1320, 860), (2560, 1400) }, done);
         }
 

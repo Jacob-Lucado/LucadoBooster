@@ -20,11 +20,10 @@
     </LinearGradientBrush>
 
     <SolidColorBrush x:Key="Ink" Color="#2A1206" />
-    <FontFamily x:Key="Big">pack://application:,,,/Assets/#Lucado Pit</FontFamily>
+    <FontFamily x:Key="Big">/LucadoBooster;component/Assets/#Lucado Pit</FontFamily>
 
     <Style TargetType="TextBlock">
-        <Setter Property="Foreground" Value="{StaticResource Text}" />
-        <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
+        <!--  color and font come from the window, so a button or a tab can pick its own  -->
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
     <Style x:Key="H1" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
@@ -155,6 +154,34 @@
         <Setter Property="BorderBrush" Value="Transparent" />
         <Setter Property="Padding" Value="9" />
         <Setter Property="Margin" Value="0,0,2,0" />
+    </Style>
+    <!--  a dark pill that opens a list  -->
+    <Style TargetType="ComboBoxItem">
+        <Setter Property="Foreground" Value="{StaticResource Text}" />
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBoxItem">
+            <Border x:Name="b" CornerRadius="10" Padding="12,8" Background="Transparent"><ContentPresenter /></Border>
+            <ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="b" Property="Background" Value="{StaticResource Line}" /></Trigger></ControlTemplate.Triggers>
+        </ControlTemplate></Setter.Value></Setter>
+    </Style>
+    <Style TargetType="ComboBox">
+        <Setter Property="Foreground" Value="{StaticResource Text}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ComboBox">
+            <Grid>
+                <ToggleButton Focusable="False" ClickMode="Press" IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                    <ToggleButton.Template><ControlTemplate TargetType="ToggleButton">
+                        <Border Background="{StaticResource Bg}" CornerRadius="14"><Path Data="M0,0 L5,5 L10,0" Stroke="{StaticResource Muted}" StrokeThickness="2" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0" /></Border>
+                    </ControlTemplate></ToggleButton.Template>
+                </ToggleButton>
+                <ContentPresenter IsHitTestVisible="False" Margin="14,9,34,10" VerticalAlignment="Center" Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}">
+                    <ContentPresenter.Resources><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis" /></Style></ContentPresenter.Resources>
+                </ContentPresenter>
+                <Popup IsOpen="{TemplateBinding IsDropDownOpen}" AllowsTransparency="True" Focusable="False" Placement="Bottom" VerticalOffset="4">
+                    <Border Background="{StaticResource Panel2}" CornerRadius="14" Padding="6" MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}"><ScrollViewer><ItemsPresenter /></ScrollViewer></Border>
+                </Popup>
+            </Grid>
+        </ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style TargetType="CheckBox">
         <Setter Property="Foreground" Value="{StaticResource Text}" />
