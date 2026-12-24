@@ -55,6 +55,7 @@ namespace LucadoBooster
             HelpBtn.Click += (_, _) => Go("help"); LooksBtn.Click += (_, _) => Go("looks"); Looks.Changed += () => Dispatcher.BeginInvoke(() => { DressBar(); PaintNav(); Render(); }); SourceInitialized += (_, _) => DressBar(); AccountBtn.Click += (_, _) => Go("account"); SettingsBtn.Click += (_, _) => Go("settings");
             _noteTimer.Tick += (_, _) => { _noteTimer.Stop(); Note.Visibility = Visibility.Collapsed; };
             Autopilot.Changed += () => Dispatcher.BeginInvoke(() => { Looks.GameChanged(); if (_page is "home" or "pilot" or "sessions") Render(); });
+            Freebies.Changed += () => Dispatcher.BeginInvoke(() => { if (_page == "home") Render(); });
             Balancer.Event += e => Dispatcher.BeginInvoke(() => { if (_page == "home") Toast(e); });
             _tick.Tick += (_, _) => { foreach (var a in _live.ToList()) try { a(); } catch { } };
             _tick.Start();

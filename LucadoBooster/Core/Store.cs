@@ -24,6 +24,7 @@ namespace LucadoBooster.Core
         /// <summary>The theme that's on, and what was picked on top of it. An empty top is the theme's own.</summary>
         public string Look { get; set; } = "pit";
         public string LookTop { get; set; } = "";
+        public bool ShowFree { get; set; } = true;
         public bool LookFromGame { get; set; }
         /// <summary>Whether the account had a supporter pass the last time the site was asked.</summary>
         public bool Pass { get; set; }

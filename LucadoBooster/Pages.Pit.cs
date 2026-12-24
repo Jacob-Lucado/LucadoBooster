@@ -59,6 +59,7 @@ namespace LucadoBooster
             Add(Pair(gearCard, Card(dash)));
 
             if (JumpBack() is UIElement jump) Add(jump);
+            if (FreeNow() is UIElement free) Add(free);
 
             // ----- the job list, next to the lap board -----
             var list = Stack(H2(jobs.Count == 0 ? "No jobs left" : "Jobs before the race"));

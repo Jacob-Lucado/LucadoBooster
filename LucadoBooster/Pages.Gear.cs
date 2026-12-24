@@ -58,7 +58,7 @@ namespace LucadoBooster
         {
             if (_crBusy) return; _crBusy = true; int days = _crDays;
             if (_page == "crashes" && Crashes.Last != null) Render();
-            await Task.Run(() => Crashes.Read(days));
+            try { await Task.Run(() => Crashes.Read(days)); } catch { /* the page says there's nothing to show */ }
             _crBusy = false; if (_page == "crashes") { if (days != _crDays) LoadCrashes(); else Render(); }
         }
 
@@ -211,6 +211,34 @@ namespace LucadoBooster
                 b.Click += (_, _) => PlayGame(g); row.Children.Add(b);
             }
             return Card(Stack(Label("Jump back in"), row));
+        }
+
+        /// <summary>Free games to claim, with the store and when the offer ends. Hidden when there are none, or when it's switched off.</summary>
+        private UIElement FreeNow()
+        {
+            if (!Store.State.ShowFree) return null;
+            Freebies.Look();
+            var list = Freebies.Now.Where(f => !(f.Ends < DateTime.Now)).Take(6).ToList(); if (list.Count == 0) return null;
+            var row = new WrapPanel();
+            foreach (var f in list)
+            {
+                var letter = T(f.Title[..1].ToUpperInvariant(), 30, "Muted", FontWeights.Bold); letter.HorizontalAlignment = HorizontalAlignment.Center; letter.VerticalAlignment = VerticalAlignment.Center;
+                var art = new Border { Width = 176, Height = 82, CornerRadius = new CornerRadius(8), Background = B("Panel2"), Child = letter };
+                if (f.Art.StartsWith("https://"))
+                {
+                    var img = new System.Windows.Media.Imaging.BitmapImage(); img.BeginInit(); img.UriSource = new Uri(f.Art); img.DecodePixelWidth = 352; img.EndInit();
+                    void Show() { art.Child = null; art.Background = new ImageBrush(img) { Stretch = Stretch.UniformToFill }; }
+                    if (img.IsDownloading) img.DownloadCompleted += (_, _) => Show(); else Show();
+                }
+                TextBlock Line(string s, double size, string color, FontWeight w) { var t = T(s, size, color, w); t.TextWrapping = TextWrapping.NoWrap; t.TextTrimming = TextTrimming.CharacterEllipsis; t.MaxWidth = 176; return t; }
+                double days = f.Ends is DateTime e ? (e - DateTime.Now).TotalDays : 99;
+                var name = Line(f.Title, 12.5, "Text", FontWeights.SemiBold); name.Margin = new Thickness(0, 6, 0, 0);
+                var b = new Button { Width = 196, Padding = new Thickness(8), Margin = new Thickness(0, 0, 8, 8), Background = Brushes.Transparent, ToolTip = $"Get {f.Title} on {f.Shop}", HorizontalContentAlignment = HorizontalAlignment.Left,
+                    Content = Stack(art, name, Line(f.Shop + (days < 1 ? ", ends today" : days < 14 ? $", {Math.Ceiling(days):0} days left" : ""), 11.5, days < 1 ? "Warn" : "Muted", FontWeights.Normal)) };
+                System.Windows.Automation.AutomationProperties.SetName(b, $"Get {f.Title} free on {f.Shop}");
+                b.Click += (_, _) => Account.Open(f.Url); row.Children.Add(b);
+            }
+            return Card(Stack(Label("Free to keep right now"), row));
         }
 
         /// <summary>One session as a picture for Discord or X.</summary>
