@@ -273,7 +273,7 @@ namespace LucadoBooster
         /// <summary>For testing: every page at several window sizes, then quit.</summary>
         public Task Sizes(string dir, Action done)
         {
-            TestGame(); System.IO.Directory.CreateDirectory(dir);
+            Looks.Showing = true; TestGame(); System.IO.Directory.CreateDirectory(dir);
             System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "log.txt"), $"headline letters: {(new Typeface(BigFont, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal).TryGetGlyphTypeface(out var gt) ? string.Join(",", gt.FamilyNames.Values) : "none")}\n");
             return SizeTour.Run(this, dir, Pages.Select(p => (p.id, (Func<Task>)(() => { Go(p.id); return Task.CompletedTask; }))).Append(("signedin", () => { Account.Demo(); Go("account"); return Task.CompletedTask; }))
                 .Concat(Looks.Built.Skip(1).Select(l => ("look-" + l.Id, (Func<Task>)(async () => { Looks.Use(l.Id); await Task.Delay(300); Go("home"); }))))

@@ -10,7 +10,7 @@ namespace LucadoBooster.Mac
     {
         public static readonly IBrush Bg = Brush("#17131A"), Panel = Brush("#211B25"), Line = Brush("#3D3343"), Track = Brush("#2F2735"),
             Text = Brush("#FFF4E6"), Muted = Brush("#B9AAB6"), Accent = Brush("#FFB02E"), Good = Brush("#4CD7A0"), Warn = Brush("#FFCF5C"),
-            Bad = Brush("#FF5C6C"), Purple = Brush("#5BC8F5");
+            Bad = Brush("#FF5C6C"), Purple = Brush("#5BC8F5"), Ink = Brush("#2A1206");
 
         public static IBrush Brush(string hex) => new SolidColorBrush(Color.Parse(hex));
 
@@ -29,7 +29,7 @@ namespace LucadoBooster.Mac
             var b = new Button
             {
                 Content = t, Padding = new Thickness(14, 7), CornerRadius = new CornerRadius(14), FontWeight = FontWeight.SemiBold,
-                Background = primary ? Accent : Track, Foreground = primary ? Brush("#2A1206") : Text, BorderBrush = Line, BorderThickness = new Thickness(primary ? 0 : 1)
+                Background = primary ? Accent : Track, Foreground = primary ? Ink : Text, BorderBrush = Line, BorderThickness = new Thickness(primary ? 0 : 1)
             };
             return b;
         }

@@ -43,7 +43,7 @@ namespace LucadoBooster
             if (!first) { if (!e.Args.Contains("--tray")) wake.Set(); Shutdown(); return; }
             new Thread(() => { while (true) { wake.WaitOne(); Dispatcher.BeginInvoke(ShowWindow); } }) { IsBackground = true }.Start();
 
-            Store.Load(); Looks.Apply();
+            Store.Load(); Looks.Apply(); Account.PassChanged += () => Dispatcher.BeginInvoke(Looks.Apply);
             if (e.Args.Contains("--shots") || e.Args.Contains("--sizes")) Store.State.AutoUpdate = false; // the test copy would replace itself halfway through
             Hw.Read();
             Live.Start();

@@ -25,7 +25,7 @@ namespace LucadoBooster.Mac
         private Action<Snapshot> _onSnap = _ => { };
         private Snapshot _last;
         private Process _awake;
-        private readonly Border _updateBar = new() { IsVisible = false, Background = Ui.Brush("#3D2A1E"), Padding = new Thickness(14, 8), CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 0, 14) };
+        private readonly Border _updateBar = new() { IsVisible = false, Background = Ui.Track, Padding = new Thickness(14, 8), CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 0, 14) };
         private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(12) };
 
         public MainWindow()
@@ -45,7 +45,7 @@ namespace LucadoBooster.Mac
             AddNav(side, "⚡  Boost", Boost);
             AddNav(side, "✦  Clean up", Clean);
             AddNav(side, "⇅  Network", Network);
-            AddNav(side, "⚙  About", About);
+            AddNav(side, "⚙  Settings", About);
 
             var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("210,*") };
             grid.Children.Add(new Border { Background = Ui.Panel, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 1, 0), Child = side });
@@ -409,7 +409,7 @@ bool sureTrash = false;
             check.Click += async (_, _) => { check.IsEnabled = false; msg.Text = "Checking…"; msg.Text = await CheckUpdatesAsync(true); check.IsEnabled = true; };
             var page = Ui.Btn("Lucado Booster page"); page.Click += (_, _) => Sh.Open("https://steamvaluechecker.com/booster");
             var x = Ui.Btn("Follow Jacob Lucado on X"); x.Click += (_, _) => Sh.Open("https://x.com/intent/follow?screen_name=twit_user69");
-            return Ui.Stack(0, Ui.H1("About"),
+            return Ui.Stack(0, Ui.H1("Settings"), Ui.Card(Skins.Shelf()),
                 Ui.Card(Ui.Stack(10, Ui.P($"Lucado Booster {App.Version} for Mac", Ui.Text, 14), Ui.Row(check, page), msg)),
                 Ui.Card(Ui.Stack(8, Ui.H2("Credits"), Ui.P("Made by Jacob Lucado.", Ui.Text), Ui.Row(x))));
         }

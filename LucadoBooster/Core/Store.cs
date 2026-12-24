@@ -25,6 +25,8 @@ namespace LucadoBooster.Core
         public string Look { get; set; } = "pit";
         public string LookTop { get; set; } = "";
         public bool LookFromGame { get; set; }
+        /// <summary>Whether the account had a supporter pass the last time the site was asked.</summary>
+        public bool Pass { get; set; }
         public List<Look> MyLooks { get; set; } = new();
         public bool ProBalance { get; set; } = true;
         public bool FocusBoost { get; set; } = true;
@@ -235,7 +237,7 @@ namespace LucadoBooster.Core
         }
 
         // what belongs to this PC or this person, and has no business on another one
-        private static readonly string[] Stay = { "Journal", "StartupOff", "HelpKey", "HelpUsed", "HelpSeen", "SiteKey", "Sessions", "Played", "PlayedImported", "Benchmarks", "NetRuns", "SpeedRuns", "LastDriverCheck", "LastDriverCount", "LastAutoClean", "LastDiskAlert" };
+        private static readonly string[] Stay = { "Journal", "StartupOff", "HelpKey", "HelpUsed", "HelpSeen", "SiteKey", "Pass", "Sessions", "Played", "PlayedImported", "Benchmarks", "NetRuns", "SpeedRuns", "LastDriverCheck", "LastDriverCount", "LastAutoClean", "LastDiskAlert" };
 
         /// <summary>Settings, game profiles, rules, the overlay and the crosshair in one file. No history and nothing personal.</summary>
         public static void Export(string path)

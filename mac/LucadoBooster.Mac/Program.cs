@@ -42,6 +42,7 @@ namespace LucadoBooster.Mac
             Name = "Lucado Booster";
             RequestedThemeVariant = ThemeVariant.Dark;
             Styles.Add(new FluentTheme());
+            Skins.Apply();
         }
 
         public override void OnFrameworkInitializationCompleted()

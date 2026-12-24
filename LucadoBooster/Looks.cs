@@ -57,7 +57,7 @@ namespace LucadoBooster
 
         public Paint(Look l, Color? game = null)
         {
-            Look = l; Big = Looks.Letters(l.Big); Font = Looks.Letters(l.Font); Bg = Hue.Parse(l.Bg, Color.FromRgb(23, 19, 26)); Dark = Hue.Light(Bg) < 0.2; Panel = Hue.Parse(l.Panel, Looks.PanelFor(Bg)); Color far = Dark ? Color.FromRgb(246, 246, 250) : Color.FromRgb(18, 18, 26);
+            Look = l; Big = Looks.Letters(l.Big, true); Font = Looks.Letters(l.Font); Bg = Hue.Parse(l.Bg, Color.FromRgb(23, 19, 26)); Dark = Hue.Light(Bg) < 0.2; Panel = Hue.Parse(l.Panel, Looks.PanelFor(Bg)); Color far = Dark ? Color.FromRgb(246, 246, 250) : Color.FromRgb(18, 18, 26);
             Text = Hue.Until(Hue.Parse(l.Text, far), Panel, 8); Muted = Hue.Until(l.Muted.Length > 0 ? Hue.Parse(l.Muted, far) : Hue.Mix(Text, Panel, 0.3), Panel, 4.7); Accent = Hue.Parse(l.Accent, Colors.Orange); Color other = Hue.Parse(l.Accent2, Accent);
             if (game is { } g) { (double h, double s, _) = Hue.Hsl(g); Accent = Hue.From(h, Math.Clamp(s, 0.55, 0.95), Dark ? 0.66 : 0.42); other = Hue.From((h + 338) % 360, Math.Clamp(s, 0.55, 0.95), Dark ? 0.6 : 0.4); }
             Accent = Hue.Until(Accent, Panel, 3.1); Ink = Hue.Contrast(Accent, Colors.White) >= 4.5 ? Colors.White : Hue.From(Hue.Hsl(Accent).H, 0.6, 0.09); if (Hue.Contrast(other, Ink) < 4.2) other = Accent;
@@ -104,8 +104,17 @@ namespace LucadoBooster
         public static readonly IReadOnlyList<(string Id, string Name)> Bigs = new[] { ("Pit", "Garage"), ("Round", "Heavy"), ("Poster", "Poster"), ("Desk", "Narrow"), ("Dots", "Dots"), ("Windows", "Plain") };
 
         public static List<Look> Mine => Store.State.MyLooks ??= new();
+        /// <summary>A settings file can come from anywhere, so the themes in it are checked first.</summary>
+        private static void Check() { Mine.RemoveAll(l => l?.Id?.StartsWith("own-", StringComparison.Ordinal) != true); foreach (Look l in Mine) Tidy(l); }
         public static Look Find(string id) => Built.Concat(Mine).FirstOrDefault(l => l.Id == id);
-        public static Look Current => Find(Store.State.Look) ?? Built[0];
+        /// <summary>Themes that come with a supporter pass.</summary>
+        private static readonly HashSet<string> Supporter = new() { "night", "timing", "neon", "bubble" };
+        public static bool Locked(Look l) => Supporter.Contains(l.Id) && !Store.State.Pass && !Showing;
+        public static bool ForSupporters(Look l) => Supporter.Contains(l.Id);
+        /// <summary>For the pictures of every theme.</summary>
+        internal static bool Showing;
+        /// <summary>The theme that's on. A supporter theme rests while there's no pass, and comes back with the next one.</summary>
+        public static Look Current => Find(Store.State.Look) is { } l && !Locked(l) ? l : Built[0];
         public static string Top => Tops.Any(t => t.Id == Store.State.LookTop) ? Store.State.LookTop : Current.Top;
         public static Paint Now { get; private set; } = new(Built[0]);
 
@@ -121,10 +130,11 @@ namespace LucadoBooster
         /// <summary>Puts the theme's colors where the whole app looks for them.</summary>
         public static void Apply()
         {
+            Check();
             Now = new Paint(Current, GameColor()); Now.Top(Top); ResourceDictionary r = Application.Current.Resources; foreach (var b in Now.All) r[b.Key] = b.Value; r["BgColor"] = Now.Bg; r["Big"] = Now.Big;
             foreach (Window w in Application.Current.Windows) if (w is MainWindow) w.FontFamily = Now.Font; Changed?.Invoke();
         }
-        public static void Use(string id) { if (Find(id) == null) return; Store.State.Look = id; Store.State.LookTop = ""; Store.Save(); Apply(); }
+        public static void Use(string id) { if (Find(id) is not { } l || Locked(l)) return; Store.State.Look = id; Store.State.LookTop = ""; Store.Save(); Apply(); }
         public static void UseTop(string id) { Store.State.LookTop = id == Current.Top ? "" : id; Store.Save(); Apply(); }
         public static void FromGame(bool on) { Store.State.LookFromGame = on; _cover = "-"; Store.Save(); Apply(); }
         public static void GameChanged() { if (Store.State.LookFromGame && (LastGame?.Cover ?? "") != _cover) Apply(); }
@@ -146,9 +156,9 @@ namespace LucadoBooster
             try { Look l = JsonSerializer.Deserialize<Look>(Encoding.UTF8.GetString(Convert.FromBase64String(code[5..]))); if (l == null) return null; l.Id = Fresh().Id; Tidy(l); if (Tracks.All(t => t.Id != l.Track)) l.Track = "sky"; return l; } catch { return null; }
         }
 
-        public static FontFamily Letters(string id)
+        public static FontFamily Letters(string id, bool big = false)
         {
-            string name = id switch { "Pit" => "Lucado Pit", "Round" => "Streamify Big", "Poster" => "Streamify Poster", "Desk" => "Streamify Desk", "Dots" => "Streamify Dots", "Windows" => null, _ => "" };
+            string name = id switch { "Pit" => "Lucado Pit", "Round" => "Streamify Big", "Poster" => "Streamify Poster", "Desk" => big ? "Lucado Narrow" : "Streamify Desk", "Dots" => "Streamify Dots", "Windows" => null, _ => "" };
             return name == null ? new FontFamily("Segoe UI Variable Display Semibold, Segoe UI Semibold, Segoe UI") : name == "" ? new FontFamily("Segoe UI Variable Text, Segoe UI") : new FontFamily(new Uri("pack://application:,,,/"), $"/LucadoBooster;component/Assets/#{name}, Segoe UI");
         }
         private static readonly Dictionary<string, ImageSource> Kept = new();
@@ -173,13 +183,13 @@ namespace LucadoBooster
         {
             _p = p; p.Top(top); CornerRadius = new CornerRadius(28); Background = p["Hero"]; ClipToBounds = true; TextBlock title = Big(head, top is "timing" ? 52 : 46); StackPanel words = new() { Margin = new Thickness(28, 26, 20, 26), VerticalAlignment = VerticalAlignment.Center, Children = { title, Line(line) } }; if (below != null) words.Children.Add(below);
             SizeChanged += (_, e) => { title.FontSize = e.NewSize.Width < 560 ? 36 : top is "timing" ? 52 : 46; title.LineHeight = title.FontSize * 1.08; if (top is "track" or "poster") Clip = new RectangleGeometry(new Rect(e.NewSize), 28, 28); };
-            Grid g = new(); Child = g;
+            if (top == "track") words.Margin = new Thickness(24, 20, 24, 20); Grid g = new(); Child = g;
             switch (top)
             {
                 case "pit": Side(g, words, new Image { Source = Looks.Driver(p.Look.Driver, 620), Stretch = Stretch.Uniform, MaxHeight = 290, Margin = new Thickness(0, 14, p.Look.Driver == "kart" ? 14 : 44, 0), VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Right }, 1.25, 1); break;
                 case "track":
                     MinHeight = 300; g.Children.Add(new Border { Background = new ImageBrush(Looks.Track(p.Look.Track, still ? 700 : 1600)) { Stretch = Stretch.UniformToFill } });
-                    g.Children.Add(new Border { Background = p["Panel"], CornerRadius = new CornerRadius(22), Margin = new Thickness(18), Padding = new Thickness(-4, -6, 4, -6), MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Child = words }); break;
+                    g.Children.Add(new Border { Background = p["Panel"], CornerRadius = new CornerRadius(22), Margin = new Thickness(18), MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Child = words }); break;
                 case "dials":
                     WrapPanel dials = new() { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 18, 20, 18) };
                     foreach ((string name, Func<double> v) in Numbers(still).Take(3)) { Dial d = new(name, v, p); dials.Children.Add(d); if (!still) live?.Add(d.InvalidateVisual); }
@@ -271,7 +281,7 @@ namespace LucadoBooster
         private void LooksPage()
         {
             Head("Themes", "New colors and letters everywhere, and another top for your Pit board. Your boosts and settings stay as they are.");
-            Add(Ui.Row(Ui.Btn("Make your own", () => { _make = Looks.Fresh(); _makeOpen = true; Render(); }, true), Ui.Btn("Surprise me", () => { var l = Looks.Built.Concat(Looks.Mine).Where(x => x.Id != Looks.Current.Id).ToList(); Looks.Use(l[Random.Shared.Next(l.Count)].Id); Toast($"{Looks.Current.Name} it is."); }), Ui.Btn("Paste a theme code", () => { string c = ""; try { c = Clipboard.GetText(); } catch { } var l = Looks.FromCode(c); if (l == null) { Toast("There's no theme code on your clipboard. Copy one that starts with LBT1 and press this again."); return; } Looks.Keep(l); Toast($"Added {l.Name}, and it's on."); })));
+            Add(Ui.Row(Ui.Btn("Make your own", () => { _make = Looks.Fresh(); _makeOpen = true; Render(); }, true), Ui.Btn("Surprise me", () => { var l = Looks.Built.Concat(Looks.Mine).Where(x => x.Id != Looks.Current.Id && !Looks.Locked(x)).ToList(); Looks.Use(l[Random.Shared.Next(l.Count)].Id); Toast($"{Looks.Current.Name} it is."); }), Ui.Btn("Paste a theme code", () => { string c = ""; try { c = Clipboard.GetText(); } catch { } var l = Looks.FromCode(c); if (l == null) { Toast("There's no theme code on your clipboard. Copy one that starts with LBT1 and press this again."); return; } Looks.Keep(l); Toast($"Added {l.Name}, and it's on."); })));
             var game = Ui.Switch("Take the accent color from my game", Looks.LastGame is { Cover.Length: > 0 } g ? $"From the cover of the game you're in, or the last one you played: {g.Name}." : "From the cover of the game you're in, or the last one you played. It works with Steam games.", Store.State.LookFromGame, Looks.FromGame); game.Margin = new Thickness(0, 12, 0, 16); Add(game);
             if (_makeOpen && _make != null) Add(Maker());
 
@@ -279,15 +289,15 @@ namespace LucadoBooster
             {
                 WrapPanel w = new(); foreach (Look l in all)
                 {
-                    bool on = l.Id == Looks.Current.Id; TextBlock state = Ui.T(on ? "On now" : "", 12, "Accent", FontWeights.Bold); state.VerticalAlignment = VerticalAlignment.Center; DockPanel head = new() { Margin = new Thickness(4, 10, 4, 0) }; DockPanel.SetDock(state, Dock.Right); head.Children.Add(state); head.Children.Add(Ui.T(l.Name, 15, "Text", FontWeights.SemiBold));
+                    bool on = l.Id == Looks.Current.Id; TextBlock state = Ui.T(on ? "On now" : Looks.ForSupporters(l) ? "Supporter" : "", 12, on ? "Accent" : "Muted", FontWeights.Bold); state.VerticalAlignment = VerticalAlignment.Center; DockPanel head = new() { Margin = new Thickness(4, 10, 4, 0) }; DockPanel.SetDock(state, Dock.Right); head.Children.Add(state); head.Children.Add(Ui.T(l.Name, 15, "Text", FontWeights.SemiBold));
                     StackPanel s = new() { Width = 282, Children = { Mini(l, l.Top, 282), head } }; if (l.Blurb.Length > 0) { var t = Ui.Sub(l.Blurb); t.Margin = new Thickness(4, 1, 4, 4); t.Height = 36; s.Children.Add(t); }
                     if (Looks.Mine.Contains(l)) { Button D(string x, Action a) { var b = Ui.Btn(x, a, false, true); b.Click += (_, e) => e.Handled = true; return b; } s.Children.Add(Ui.Row(D("Change", () => { _make = l.Copy(); _makeOpen = true; Render(); Scroller.ScrollToTop(); }), D("Copy code", () => { try { Clipboard.SetText(Looks.Code(l)); Toast($"The code for {l.Name} is copied. Send it to a friend, and they paste it here."); } catch { Toast("Another program is using the clipboard. Try again."); } }), D("Delete", () => { Looks.Remove(l); Toast($"{l.Name} is gone."); }))); }
-                    w.Children.Add(Pick(s, on, $"Use {l.Name}", () => Looks.Use(l.Id)));
+                    w.Children.Add(Pick(s, on, $"Use {l.Name}", () => { if (!Looks.Locked(l)) { Looks.Use(l.Id); return; } Toast(Account.SignedIn ? $"{l.Name} comes with a supporter pass. The same pass opens the extra themes on the site and in Streamify." : $"{l.Name} comes with a supporter pass. Have one? Sign in under Game Junkies."); }));
                 }
                 return w;
             }
             if (Looks.Mine.Count > 0) { Add(Ui.H2("Yours")); Add(Shelf(Looks.Mine)); Add(Ui.H2("From the garage")); }
-            Add(Shelf(Looks.Built)); var h = Ui.H2("Top of the Pit board"); h.Margin = new Thickness(0, 14, 0, 2); Add(h); var why = Ui.Sub("Put any top with the colors you have on. Changing themes goes back to the theme's own."); why.Margin = new Thickness(0, 0, 0, 10); Add(why);
+            Add(Shelf(Looks.Built)); if (!Store.State.Pass) Add(Ui.Card(Ui.Stack(Ui.T("Four of these come with a supporter pass: Night race, Timing screen, Neon arcade and Bubblegum. One pass opens the extra themes here, in Streamify, in the phone apps and on the site.", 13.5), Ui.Row(Ui.Btn("See the pass", () => Open("https://steamvaluechecker.com/tip")), Account.SignedIn ? null : Ui.Btn("Sign in", () => Go("account")))))); var h = Ui.H2("Top of the Pit board"); h.Margin = new Thickness(0, 14, 0, 2); Add(h); var why = Ui.Sub("Put any top with the colors you have on. Changing themes goes back to the theme's own."); why.Margin = new Thickness(0, 0, 0, 10); Add(why);
             WrapPanel tops = new(); foreach ((string id, string name) in Looks.Tops) { bool on = id == Looks.Top; var n = Ui.T(on ? name + ", on now" : name, 13, "Text", FontWeights.SemiBold); n.Margin = new Thickness(4, 8, 4, 0); tops.Children.Add(Pick(new StackPanel { Width = 208, Children = { Mini(Looks.Current, id, 208), n } }, on, $"Use the {name} top", () => Looks.UseTop(id))); } Add(tops);
         }
 

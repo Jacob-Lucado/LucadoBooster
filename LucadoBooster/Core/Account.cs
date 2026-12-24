@@ -24,6 +24,8 @@ namespace LucadoBooster.Core
         private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
         private static Timer _timer; private static string _told = "", _rigTold; private static DateTime _toldAt; private static CancellationTokenSource _login;
         public static event Action Changed;
+        /// <summary>A supporter pass started or ended.</summary>
+        public static event Action PassChanged;
         public static bool SignedIn => _demo || Store.State.SiteKey.Length > 0;
         private static bool _demo;
         /// <summary>For pictures of the page in every window size: somebody made up, and nothing is sent.</summary>
@@ -64,7 +66,7 @@ namespace LucadoBooster.Core
             return o;
         }
         private static string Str(JsonElement o, string k) => o.ValueKind == JsonValueKind.Object && o.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : "";
-        private static void Forget() { Store.State.SiteKey = ""; Store.Save(); Name = Page = _told = Card = Channel = ""; _rigTold = null; Friends = new(); Squads = new(); ChatOn = _watched = false; }
+        private static void Forget() { Store.State.SiteKey = ""; bool had = Store.State.Pass; Store.State.Pass = false; Store.Save(); if (had) PassChanged?.Invoke(); Name = Page = _told = Card = Channel = ""; _rigTold = null; Friends = new(); Squads = new(); ChatOn = _watched = false; }
 
         // ---------- signing in: a code here, a yes in the browser ----------
         public static async Task SignIn()
@@ -98,7 +100,7 @@ namespace LucadoBooster.Core
             if (!SignedIn) return;
             try
             {
-                var o = await Call("me"); Name = Str(o, "name"); string p = Str(o, "page"); Page = p.StartsWith("/junkies/", StringComparison.Ordinal) ? p : "";
+                var o = await Call("me"); Name = Str(o, "name"); if (o.TryGetProperty("supporter", out var pass) && (pass.ValueKind == JsonValueKind.True) != Store.State.Pass) { Store.State.Pass = !Store.State.Pass; Store.Save(); PassChanged?.Invoke(); } string p = Str(o, "page"); Page = p.StartsWith("/junkies/", StringComparison.Ordinal) ? p : "";
                 if (o.TryGetProperty("people", out var l) && l.ValueKind == JsonValueKind.Array)
                     Friends = l.EnumerateArray().Select(x => new Friend(Str(x, "name"), Str(x, "slug"), Str(x, "game"), Str(x, "song"))).Where(x => x.Name.Length > 0 && Regex.IsMatch(x.Slug, "^[\\w-]{1,40}$")).ToList();
                 if (o.TryGetProperty("squads", out var q) && q.ValueKind == JsonValueKind.Array) Squads = q.EnumerateArray().Select(ReadSquad).Where(x => x != null).ToList();
