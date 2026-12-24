@@ -25,7 +25,7 @@ namespace LucadoBooster.Mac
         private Action<Snapshot> _onSnap = _ => { };
         private Snapshot _last;
         private Process _awake;
-        private readonly Border _updateBar = new() { IsVisible = false, Background = Ui.Brush("#1B2B45"), Padding = new Thickness(14, 8), CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 0, 14) };
+        private readonly Border _updateBar = new() { IsVisible = false, Background = Ui.Brush("#3D2A1E"), Padding = new Thickness(14, 8), CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 0, 14) };
         private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(12) };
 
         public MainWindow()

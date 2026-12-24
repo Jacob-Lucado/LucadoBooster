@@ -30,7 +30,7 @@ namespace LucadoBooster.Core
         public static List<HelpTicket> Tickets { get; private set; } = new();
         public static event Action Changed;
         public static event Action<string> Answered;
-        public static string Page = "Dashboard";
+        public static string Page = "Pit board";
 
         // ---------- what happened lately ----------
         public static void Note(string what)

@@ -8,7 +8,7 @@ using System.Windows.Media;
 
 namespace LucadoBooster
 {
-    /// <summary>Small builders so every page is put together the same way and looks like the website.</summary>
+    /// <summary>Small builders so every page is put together the same way and feels like the same garage.</summary>
     public static class Ui
     {
         public static Brush B(string key) => (Brush)Application.Current.Resources[key];
@@ -16,15 +16,18 @@ namespace LucadoBooster
 
         public static TextBlock T(string text, double size = 13, string brush = "Text", FontWeight? weight = null, Thickness? margin = null)
             => new() { Text = text, FontSize = size, Foreground = B(brush), FontWeight = weight ?? FontWeights.Normal, Margin = margin ?? new Thickness(0), TextWrapping = TextWrapping.Wrap };
-        public static TextBlock H1(string t) => T(t, 26, "Text", FontWeights.Bold, new Thickness(0, 0, 0, 4));
-        public static TextBlock H2(string t) => T(t, 16, "Text", FontWeights.SemiBold, new Thickness(0, 0, 0, 8));
+        public static readonly FontFamily BigFont = (FontFamily)Application.Current.Resources["Big"];
+        /// <summary>Text in the big, friendly headline letters.</summary>
+        public static TextBlock Big(string t, double size, Thickness? margin = null) { var x = T(t, size, "Text", null, margin ?? new Thickness(0, 0, 0, 4)); x.FontFamily = BigFont; return x; }
+        public static TextBlock H1(string t) => Big(t, 34);
+        public static TextBlock H2(string t) => Big(t, 19, new Thickness(0, 0, 0, 8));
         public static TextBlock Sub(string t) => T(t, 13, "Muted");
         public static TextBlock Mono(string t, double size = 12, string brush = "Text") { var x = T(t, size, brush); x.FontFamily = new FontFamily("Cascadia Mono, Consolas"); return x; }
         public static TextBlock Label(string t) => T(t, 13, "Muted", FontWeights.SemiBold, new Thickness(0, 0, 0, 4));
 
         public static Border Card(UIElement child, Thickness? margin = null, double pad = 18) => new()
         {
-            Background = B("Panel"), BorderBrush = B("Line"), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14),
+            Background = B("Panel"), BorderBrush = B("Line"), BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(20),
             Padding = new Thickness(pad), Margin = margin ?? new Thickness(0, 0, 0, 14), Child = child
         };
 
@@ -110,7 +113,7 @@ namespace LucadoBooster
 
         public static Border Stat(string big, string label, string sub = null, string brush = "Accent")
         {
-            var s = Stack(Label(label), T(big, 24, brush, FontWeights.Bold), sub == null ? null : Sub(sub));
+            var s = Stack(Label(label), new TextBlock { Text = big, FontSize = 27, Foreground = B(brush), FontFamily = BigFont }, sub == null ? null : Sub(sub));
             return Card(s, new Thickness(0, 0, 12, 12), 16);
         }
     }
@@ -155,6 +158,22 @@ namespace LucadoBooster
         }
     }
 
+    /// <summary>Shift lights: a row of blocks that light up from green to red as a number climbs.</summary>
+    public sealed class Revs : FrameworkElement
+    {
+        public Func<double> Value = () => 0;
+        public Revs() { Height = 26; }
+        protected override void OnRender(DrawingContext dc)
+        {
+            const int n = 16; double gap = 4, w = Math.Max(2, (ActualWidth - gap * (n - 1)) / n), v = Math.Clamp(Value(), 0, 100) / 100 * n;
+            for (int i = 0; i < n; i++)
+            {
+                double h = ActualHeight * (0.45 + 0.55 * i / (n - 1));
+                dc.DrawRoundedRectangle(i < v ? Ui.B(i >= 14 ? "Bad" : i >= 10 ? "Accent" : "Good") : Ui.B("Track"), null, new Rect(i * (w + gap), ActualHeight - h, w, h), 3, 3);
+            }
+        }
+    }
+
     /// <summary>A round gauge with a number in the middle, like a car's dial.</summary>
     public sealed class Gauge : FrameworkElement
     {
@@ -180,7 +199,7 @@ namespace LucadoBooster
             var brush = v / Max > 0.85 ? Ui.B("Bad") : v / Max > 0.65 ? Ui.B("Warn") : Color;
             Arc(135, 270 * v / Max, new Pen(brush, 8) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
             var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
-            var num = new FormattedText($"{v:0}", System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), w * 0.24, Ui.B("Text"), dpi);
+            var num = new FormattedText($"{v:0}", System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(Ui.BigFont, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), w * 0.27, Ui.B("Text"), dpi);
             dc.DrawText(num, new Point(c.X - num.Width / 2, c.Y - num.Height / 2 - 4));
             var cap = new FormattedText(Caption, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 11, Ui.B("Muted"), dpi);
             dc.DrawText(cap, new Point(c.X - cap.Width / 2, c.Y + num.Height / 2 - 2));

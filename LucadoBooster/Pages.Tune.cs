@@ -25,23 +25,24 @@ namespace LucadoBooster
             var safeOpen = fits.Where(t => !t.Applied && !t.Locked && t.Risk == Risk.Safe).ToList();
             var top = Stack(
                 Row(find, Seg(new[] { ("all", $"All {fits.Count}"), ("on", $"On {on}"), ("off", $"Off {offCount}"), ("locked", $"Locked {locked}") }, _twShow, v => { _twShow = v; Rebuild(); }),
-                    Btn($"Apply all safe ({safeOpen.Count})", () => { int n = safeOpen.Count(t => Tweaks.ApplyOne(t) == null); Toast($"Applied {n} safe tweak(s)."); Render(); }, true)),
+                    Btn($"Turn on the {safeOpen.Count} gentle ones", () => { int n = safeOpen.Count(t => Tweaks.ApplyOne(t) == null); Toast($"Applied {n} safe tweak(s)."); Render(); }, true)),
                 Row(Seg(new[] { ("All", "All") }.Concat(Tweaks.Categories.Select(c => (c, $"{c} {fits.Count(t => t.Category == c)}"))), _twCat, v => { _twCat = v; Rebuild(); })),
-                Sub($"{fits.Count} switches fit this PC · {on} on · {offCount} open · {locked} locked{(locked > 0 && !Native.IsAdmin ? " (restart as administrator to unlock)" : "")}"));
+                Sub($"{fits.Count} of these fit this PC. {on} on, {offCount} off, {locked} locked{(locked > 0 && !Native.IsAdmin ? " (restart as administrator to unlock)" : "")}"));
+            Head("Tweaks", "Settings Windows gets wrong for games. Turn on a whole setup, or go through them one by one. All of them can be turned back off.");
             Add(Card(top));
 
-            // starting points
-            Add(T("Starting points · bundles picked for this " + (Hw.IsLaptop ? "laptop" : "desktop"), 12, "Muted", FontWeights.Bold, new Thickness(0, 4, 0, 8)));
-            string suggested = Hw.IsLaptop || Hw.RamBytes < 16L << 30 ? "Laptop" : Hw.Gpu.Contains("RTX") || Hw.Gpu.Contains("RX ") ? "Competitive" : "Safe start";
+            // whole setups
+            Add(H2("Setups for this " + (Hw.IsLaptop ? "laptop" : "desktop")));
+            string suggested = Hw.IsLaptop || Hw.RamBytes < 16L << 30 ? "Road trip" : Hw.Gpu.Contains("RTX") || Hw.Gpu.Contains("RX ") ? "Qualifying" : "Warm-up lap";
             var bundles = new WrapPanel();
             foreach (var b in Tweaks.Bundles)
             {
                 var openNow = Tweaks.Open(b); int fitsB = fits.Count(t => b.Pick(t)), onB = fits.Count(t => b.Pick(t) && t.Applied), blocked = fits.Count(t => b.Pick(t) && t.Locked && !t.Applied);
-                var s = Stack(T(b.Name, 15, "Text", FontWeights.Bold), b.Name == suggested ? T("Suggested", 11.5, "Good", FontWeights.Bold) : null,
-                    Mono($"{openNow.Count} to apply · {onB} on · {blocked} locked", 11, "Accent"), Sub(b.Blurb),
+                var s = Stack(T(b.Name, 15, "Text", FontWeights.Bold), b.Name == suggested ? T("Fits this PC best", 12.5, "Good", FontWeights.Bold) : null,
+                    Mono($"{onB} of {fitsB} on" + (blocked > 0 ? $", {blocked} locked" : ""), 11, "Accent"), Sub(b.Blurb),
                     Row(Btn(openNow.Count == 0 ? "All set" : $"Apply {openNow.Count}", () => { int n = openNow.Count(t => Tweaks.ApplyOne(t) == null); Toast($"{b.Name}: applied {n}."); Render(); }, b.Name == suggested, true)));
                 var c = Card(s, new Thickness(0, 0, 12, 12), 14); c.Width = 236;
-                if (b.Name == suggested) c.BorderBrush = B("Good");
+                if (b.Name == suggested) { c.BorderBrush = B("Good"); c.BorderThickness = new Thickness(2); }
                 ((Button)((Panel)s.Children[^1]).Children[0]).IsEnabled = openNow.Count > 0;
                 bundles.Children.Add(c);
             }

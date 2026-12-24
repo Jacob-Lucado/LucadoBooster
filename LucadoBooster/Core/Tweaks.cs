@@ -141,23 +141,23 @@ namespace LucadoBooster.Core
                     Why = "Windows hides a plan built for workstations that removes the last few power-saving delays. This adds it to your list (it doesn't switch to it) so the power mode slider and autopilot can use it.",
                     IsOn = () => Native.PowerCfg("/list").Contains(Booster.Ultimate, StringComparison.OrdinalIgnoreCase),
                     Apply = () => { Store.State.Journal.Add(new Change { Kind = "planadd", Group = "plan-ultimate", Target = Booster.Ultimate, Before = "not there", After = "added", Label = "Ultimate Performance plan added" }); Store.Save(); Native.PowerCfg($"/duplicatescheme {Booster.Ultimate} {Booster.Ultimate}"); } },
-                Power("cores-unpark", "Unpark every CPU core", P, Risk.Moderate, Impact.Medium, "Windows parks cores it thinks are idle and wakes them when work shows up. Games spread work in short bursts, so the wake-up shows as hitches.", Sub, "0cc5b647-c1df-4637-891a-dec35c318583", 100),
+                Power("cores-unpark", "Keep all CPU cores awake", P, Risk.Moderate, Impact.Medium, "Windows parks cores it thinks are idle and wakes them when work shows up. Games spread work in short bursts, so the wake-up shows as hitches.", Sub, "0cc5b647-c1df-4637-891a-dec35c318583", 100),
                 Power("cpu-min", "Keep the CPU at full speed", P, Risk.Moderate, Impact.Medium, "Sets the lowest processor state to 100%, so the clock never drops between frames. Uses more power and heat at idle.", Sub, "893dee8e-2bef-41e0-89c6-b55d0929964c", 100),
                 Power("cpu-max", "Let the CPU reach its top speed", P, Risk.Safe, Impact.High, "Some plans and laptop tools cap the processor at 99% or lower, which quietly turns boost off. This puts the cap back at 100%.", Sub, "bc5038f7-23e0-4960-96da-33abaf5935ec", 100),
                 Power("pcie-aspm", "Turn off PCIe link power saving", P, Risk.Moderate, Impact.Low, "Lets the graphics card and NVMe drive's link stay at full speed instead of napping between requests.", "501a4d13-42af-4429-9fd1-a8218c268e20", "ee12f906-d277-404b-b6da-e5fa1a576df5", 0),
                 Power("usb-awake", "Keep USB devices awake", P, Risk.Safe, Impact.Low, "Stops Windows from suspending USB ports, which can make a mouse, headset or controller drop out for a moment.", "2a737441-1930-4402-8d77-b2bebba308a3", "48e6b7a6-50f5-4782-a5d4-53bb8f07e226", 0),
-                Power("disk-awake", "Never spin down the disk mid-session", P, Risk.Safe, Impact.Low, "A hard drive that went to sleep takes seconds to spin up, and a game loading from it freezes while it does.", "0012ee47-9041-4b5d-9b77-535fba8b1442", "6738e2c4-e8a5-4a42-b16a-e040e769756e", 0),
-                Reg("throttle-off", "Stop Windows throttling background apps", P, Risk.Moderate, Impact.Low, "Power throttling slows apps Windows thinks you aren't using. Voice chat, overlays and capture tools can get caught in it while you play.",
+                Power("disk-awake", "Don't let the hard drive fall asleep", P, Risk.Safe, Impact.Low, "A hard drive that went to sleep takes seconds to spin up, and a game loading from it freezes while it does.", "0012ee47-9041-4b5d-9b77-535fba8b1442", "6738e2c4-e8a5-4a42-b16a-e040e769756e", 0),
+                Reg("throttle-off", "No slow lane for background apps", P, Risk.Moderate, Impact.Low, "Power throttling slows apps Windows thinks you aren't using. Voice chat, overlays and capture tools can get caught in it while you play.",
                     ("HKLM", @"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "PowerThrottlingOff", 1)),
 
                 // ---- latency and scheduling ----
                 Reg("mmcss-games", "Give games priority over background work", L, Risk.Moderate, Impact.High, "Windows' multimedia scheduler has a Games profile. This gives it GPU priority 8, priority 6 and the High scheduling category so game threads win over background tasks.",
                     ("HKLM", GameTask, "GPU Priority", 8), ("HKLM", GameTask, "Priority", 6), ("HKLM", GameTask, "Scheduling Category", "High"), ("HKLM", GameTask, "SFIO Priority", "High")),
-                Reg("responsiveness", "Reserve less CPU for background audio and video", L, Risk.Moderate, Impact.Medium, "By default Windows holds back 20% of the CPU for background multimedia. 10% is the lowest it allows and leaves more for the game.",
+                Reg("responsiveness", "Hold back less CPU for media", L, Risk.Moderate, Impact.Medium, "By default Windows holds back 20% of the CPU for background multimedia. 10% is the lowest it allows and leaves more for the game.",
                     ("HKLM", Profile, "SystemResponsiveness", 10)),
-                Reg("net-throttle", "Remove the 10 packets per millisecond network cap", L, Risk.Moderate, Impact.Medium, "Windows slows network traffic while media plays so audio doesn't stutter. On a gaming PC it just adds delay.",
+                Reg("net-throttle", "Lift Windows' network speed limit during media", L, Risk.Moderate, Impact.Medium, "Windows slows network traffic while media plays so audio doesn't stutter. On a gaming PC it just adds delay.",
                     ("HKLM", Profile, "NetworkThrottlingIndex", 0xffffffff)),
-                Reg("quantum", "Short, fixed time slices for the game in front", L, Risk.Advanced, Impact.Medium, "Win32PrioritySeparation 0x26: short, fixed CPU slices with a boost for the focused window. Many competitive players use it; it can make heavy background work slower.",
+                Reg("quantum", "Give the game in front the CPU more often", L, Risk.Advanced, Impact.Medium, "Win32PrioritySeparation 0x26: short, fixed CPU slices with a boost for the focused window. Many competitive players use it; it can make heavy background work slower.",
                     ("HKLM", @"SYSTEM\CurrentControlSet\Control\PriorityControl", "Win32PrioritySeparation", 0x26)),
                 Reg("gamemode", "Make sure Game Mode is on", L, Risk.Safe, Impact.Medium, "Game Mode tells Windows Update and background maintenance to wait while you play.",
                     ("HKCU", @"Software\Microsoft\GameBar", "AutoGameModeEnabled", 1), ("HKCU", @"Software\Microsoft\GameBar", "AllowAutoGameMode", 1)),
@@ -342,11 +342,11 @@ namespace LucadoBooster.Core
         public sealed class Bundle { public string Name = "", Blurb = ""; public Func<Tweak, bool> Pick; }
         public static readonly Bundle[] Bundles =
         {
-            new() { Name = "Safe start", Blurb = "Only the gentle ones: nothing that needs a restart and nothing with sharp edges.", Pick = t => t.Risk == Risk.Safe && !t.Restart },
-            new() { Name = "Laptop", Blurb = "For battery, integrated graphics and 16 GB or less. Skips anything that keeps the CPU awake.", Pick = t => t.Risk == Risk.Safe && !new[] { "cpu-min", "cores-unpark", "pcie-aspm", "plan-high", "throttle-off" }.Contains(t.Id) },
-            new() { Name = "Competitive", Blurb = "Latency first: scheduling, input, timers and the screen at full speed.", Pick = t => t.Risk != Risk.Advanced && (t.Category == "Latency and scheduling" || t.Category == "Input" || t.Category == "Network" || t.Id is "refresh-max" or "plan-high" or "cpu-max" or "cores-unpark" or "fse") },
-            new() { Name = "Stream and capture", Blurb = "Room for OBS's encoder: no Windows recorder, games prioritized, nothing throttling your capture apps.", Pick = t => t.Id is "dvr-off" or "mmcss-games" or "responsiveness" or "throttle-off" or "gamemode" or "hags" or "plan-high" or "bg-apps" or "refresh-max" },
-            new() { Name = "Everything that fits", Blurb = "Every switch this PC can take except the advanced ones.", Pick = t => t.Risk != Risk.Advanced },
+            new() { Name = "Warm-up lap", Blurb = "The gentle ones. No restart, nothing you could regret.", Pick = t => t.Risk == Risk.Safe && !t.Restart },
+            new() { Name = "Road trip", Blurb = "For laptops and small PCs. Leaves out whatever would drain the battery.", Pick = t => t.Risk == Risk.Safe && !new[] { "cpu-min", "cores-unpark", "pcie-aspm", "plan-high", "throttle-off" }.Contains(t.Id) },
+            new() { Name = "Qualifying", Blurb = "For shooters and ranked. Quickest mouse, keyboard, network and screen.", Pick = t => t.Risk != Risk.Advanced && (t.Category == "Latency and scheduling" || t.Category == "Input" || t.Category == "Network" || t.Id is "refresh-max" or "plan-high" or "cpu-max" or "cores-unpark" or "fse") },
+            new() { Name = "On air", Blurb = "For streaming. Windows' own recorder goes off so OBS gets the room it needs.", Pick = t => t.Id is "dvr-off" or "mmcss-games" or "responsiveness" or "throttle-off" or "gamemode" or "hags" or "plan-high" or "bg-apps" or "refresh-max" },
+            new() { Name = "Full send", Blurb = "All of it, minus the advanced ones.", Pick = t => t.Risk != Risk.Advanced },
         };
 
         public static List<Tweak> Open(Bundle b) => All.Where(t => t.Fits() && b.Pick(t) && !t.Applied && !t.Locked).ToList();

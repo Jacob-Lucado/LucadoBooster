@@ -5,12 +5,12 @@ using Avalonia.Media;
 
 namespace LucadoBooster.Mac
 {
-    /// <summary>The app's look, in one place: the same dark palette as the Windows app and the site.</summary>
+    /// <summary>The app's look, in one place: the same pit garage colors as the Windows app.</summary>
     internal static class Ui
     {
-        public static readonly IBrush Bg = Brush("#0B0F17"), Panel = Brush("#111826"), Line = Brush("#233049"), Track = Brush("#1A2436"),
-            Text = Brush("#E6EDF6"), Muted = Brush("#93A1B6"), Accent = Brush("#66C0F4"), Good = Brush("#57F287"), Warn = Brush("#F2B84B"),
-            Bad = Brush("#FF6B6B"), Purple = Brush("#7C6CFF");
+        public static readonly IBrush Bg = Brush("#17131A"), Panel = Brush("#211B25"), Line = Brush("#3D3343"), Track = Brush("#2F2735"),
+            Text = Brush("#FFF4E6"), Muted = Brush("#B9AAB6"), Accent = Brush("#FFB02E"), Good = Brush("#4CD7A0"), Warn = Brush("#FFCF5C"),
+            Bad = Brush("#FF5C6C"), Purple = Brush("#5BC8F5");
 
         public static IBrush Brush(string hex) => new SolidColorBrush(Color.Parse(hex));
 
@@ -20,7 +20,7 @@ namespace LucadoBooster.Mac
 
         public static Border Card(Control child, double pad = 18) => new()
         {
-            Background = Panel, BorderBrush = Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14),
+            Background = Panel, BorderBrush = Line, BorderThickness = new Thickness(0), CornerRadius = new CornerRadius(20),
             Padding = new Thickness(pad), Margin = new Thickness(0, 0, 0, 14), Child = child
         };
 
@@ -28,8 +28,8 @@ namespace LucadoBooster.Mac
         {
             var b = new Button
             {
-                Content = t, Padding = new Thickness(14, 7), CornerRadius = new CornerRadius(9), FontWeight = FontWeight.SemiBold,
-                Background = primary ? Accent : Track, Foreground = primary ? Brush("#06121E") : Text, BorderBrush = Line, BorderThickness = new Thickness(primary ? 0 : 1)
+                Content = t, Padding = new Thickness(14, 7), CornerRadius = new CornerRadius(14), FontWeight = FontWeight.SemiBold,
+                Background = primary ? Accent : Track, Foreground = primary ? Brush("#2A1206") : Text, BorderBrush = Line, BorderThickness = new Thickness(primary ? 0 : 1)
             };
             return b;
         }

@@ -21,13 +21,15 @@ namespace LucadoBooster
         /// <summary>Bits of the current page that update every second without rebuilding the page.</summary>
         private readonly List<Action> _live = new();
         private readonly Dictionary<string, RadioButton> _navButtons = new();
-        private readonly Spark _topSpark = new() { Source = () => Live.CpuHist, Fill = false };
 
         private static readonly (string id, string label, string section)[] Pages =
         {
-            ("home", "⌂  Dashboard", "Monitor"), ("pilot", "⚡  Autopilot", "Monitor"), ("overlay", "◫  Overlay", "Monitor"), ("procs", "≡  Processes", "Monitor"), ("sessions", "∿  Sessions", "Monitor"), ("play", "◷  Play time", "Monitor"), ("bench", "▮  Benchmark", "Monitor"), ("net", "◎  Network", "Monitor"),
-            ("tweaks", "⚙  Tweaks", "Tune"), ("games", "🎮  Games", "Tune"), ("startup", "⏻  Startup apps", "Tune"), ("gear", "⌖  Gear test", "Tune"),
-            ("storage", "▤  Storage", "Machine"), ("drivers", "⬆  Drivers", "Machine"), ("crashes", "✚  Crash doctor", "Machine"), ("journal", "↺  Changes", "Machine"), ("system", "▣  System", "Machine"), ("settings", "☰  Settings", "Machine"), ("account", "◉  Game Junkies", "Machine"), ("help", "?  Help", "Machine")
+            ("home", "Pit board", "Garage"), ("games", "Games", "Garage"), ("pilot", "Autopilot", "Garage"), ("journal", "Changes", "Garage"),
+            ("overlay", "Overlay", "Race day"), ("sessions", "Sessions", "Race day"), ("play", "Play time", "Race day"),
+            ("tweaks", "Tweaks", "Workshop"), ("startup", "Startup apps", "Workshop"), ("procs", "Processes", "Workshop"), ("drivers", "Drivers", "Workshop"), ("storage", "Storage", "Workshop"),
+            ("bench", "Benchmark", "Test track"), ("gear", "Gear test", "Test track"), ("net", "Network", "Test track"), ("crashes", "Crash doctor", "Test track"), ("system", "System", "Test track"),
+            // these three are the icons in the corner
+            ("settings", "Settings", ""), ("account", "Game Junkies", ""), ("help", "Help", "")
         };
 
         // power modes, slowest to fastest, by Windows' plan ids
@@ -46,71 +48,77 @@ namespace LucadoBooster
             if (WindowFit.Put(this, Store.State.WindowAt) && Store.State.WindowAt.EndsWith("|full")) WindowState = WindowState.Maximized;
             Loaded += (_, _) => Dispatcher.BeginInvoke(() => WindowFit.Keep(this), System.Windows.Threading.DispatcherPriority.Loaded);
             StateChanged += (_, _) => { if (WindowState == WindowState.Normal && IsVisible) Dispatcher.BeginInvoke(() => WindowFit.Keep(this), System.Windows.Threading.DispatcherPriority.Loaded); };
-            Ver.Text = "v" + Updater.CurrentText; SVer.Text = "v" + Updater.CurrentText;
-            Machine.Text = $"{(Hw.IsLaptop ? "Laptop" : "Desktop")} · {Hw.Cpu} · {Hw.Gpu}";
-            TopSpark.Child = _topSpark;
-            // on a narrow window the little graph and the shortcut hint make way for the numbers
-            SizeChanged += (_, e) => { var v = e.NewSize.Width < 1140 ? Visibility.Collapsed : Visibility.Visible; TopSpark.Visibility = v; PaletteBtn.Visibility = v; TopClock.Visibility = TopTimer.Visibility = e.NewSize.Width < 960 ? Visibility.Collapsed : Visibility.Visible; AdminBadge.Visibility = e.NewSize.Width < 760 ? Visibility.Collapsed : Visibility.Visible; Machine.MaxWidth = e.NewSize.Width < 960 ? 230 : 330; };
+            // on a narrow window the name and the button make way for the rooms
+            SizeChanged += (_, e) => { Brand.Visibility = e.NewSize.Width < 1080 ? Visibility.Collapsed : Visibility.Visible; BoostBtn.Visibility = e.NewSize.Width < 900 ? Visibility.Collapsed : Visibility.Visible; };
             BuildNav();
-            AdminBadge.BorderBrush = Native.IsAdmin ? B("Good") : B("Warn");
-            AdminText.Text = Native.IsAdmin ? "Administrator" : "Standard user"; AdminText.Foreground = AdminBadge.BorderBrush;
-            ElevateBtn.Visibility = Native.IsAdmin ? Visibility.Collapsed : Visibility.Visible;
-            ElevateBtn.Click += (_, _) => Elevation.Restart();
-            PaletteBtn.Click += (_, _) => Palette();
-            BoostBtn.Click += (_, _) => BoostNow();
-            PowerLeft.Click += (_, _) => ShiftPower(-1); PowerRight.Click += (_, _) => ShiftPower(1);
-            for (int i = 0; i < 5; i++) PowerSteps.Children.Add(new Border { Margin = new Thickness(2, 0, 2, 0), CornerRadius = new CornerRadius(2) });
-            Autopilot.Changed += () => Dispatcher.BeginInvoke(() => { UpdateChrome(); if (_page is "home" or "pilot" or "sessions") Render(); });
-            Balancer.Event += e => Dispatcher.BeginInvoke(() => SEvent.Text = e);
-            _tick.Tick += (_, _) => { UpdateChrome(); foreach (var a in _live.ToList()) try { a(); } catch { } };
+            PaletteBtn.Click += (_, _) => Palette(); BoostBtn.Click += (_, _) => BoostNow();
+            HelpBtn.Click += (_, _) => Go("help"); AccountBtn.Click += (_, _) => Go("account"); SettingsBtn.Click += (_, _) => Go("settings");
+            _noteTimer.Tick += (_, _) => { _noteTimer.Stop(); Note.Visibility = Visibility.Collapsed; };
+            Autopilot.Changed += () => Dispatcher.BeginInvoke(() => { if (_page is "home" or "pilot" or "sessions") Render(); });
+            Balancer.Event += e => Dispatcher.BeginInvoke(() => { if (_page == "home") Toast(e); });
+            _tick.Tick += (_, _) => { foreach (var a in _live.ToList()) try { a(); } catch { } };
             _tick.Start();
             Closing += (s, e) => { e.Cancel = true; KeepSpot(); Hide(); };
             IsVisibleChanged += (_, _) => Overlays.Preview = _page == "overlay" && IsVisible;
-            Overlays.Changed += () => Dispatcher.BeginInvoke(() => { UpdateChrome(); if (_page is "overlay" or "pilot") Render(); });
+            Overlays.Changed += () => Dispatcher.BeginInvoke(() => { if (_page is "overlay" or "pilot") Render(); });
             PreviewKeyDown += Keys; PreviewKeyUp += (_, e) => TestKey(e, false);
             // keys let go in another window never say so here
             Deactivated += (_, _) => { if (_held.Count > 0) { _held.Clear(); _keysPaint?.Invoke(); } };
             // once at the start, so the dashboard can mention what it finds
             Task.Run(() => { Crashes.Read(); DriveHealth.Read(); }).ContinueWith(_ => Dispatcher.BeginInvoke(() => { if (_page == "home") Render(); }));
-            UpdatePower(); UpdateChrome(); Render();
+            UpdatePower(); Go("home");
         }
+
+        private readonly Dictionary<string, RadioButton> _rooms = new();
+        private readonly Dictionary<string, string> _lastIn = new();   // the page you were on in each room
+        private string _room;
+        private static string RoomOf(string id) => Pages.First(p => p.id == id).section;
 
         private void BuildNav()
         {
-            Nav.Children.Clear(); _navButtons.Clear();
-            string section = null;
-            foreach (var (id, label, sec) in Pages)
+            foreach (string room in Pages.Select(p => p.section).Where(x => x.Length > 0).Distinct())
             {
-                if (sec != section) { Nav.Children.Add(new TextBlock { Text = sec, Style = S("Section") }); section = sec; }
-                var r = new RadioButton { Style = S("Nav"), GroupName = "nav", Tag = id, IsChecked = id == _page };
-                var d = new DockPanel();
-                var badge = new TextBlock { FontSize = 11, Foreground = B("Muted"), VerticalAlignment = VerticalAlignment.Center };
-                DockPanel.SetDock(badge, Dock.Right); d.Children.Add(badge);
-                // the icons are different widths, so each gets a fixed column to keep the names lined up
-                var parts = label.Split("  ", 2);
-                var ico = new TextBlock { Text = parts[0], Width = 20, TextAlignment = TextAlignment.Center, Margin = new Thickness(0, 0, 9, 0) };
-                DockPanel.SetDock(ico, Dock.Left); d.Children.Add(ico); d.Children.Add(new TextBlock { Text = parts[^1] });
-                r.Content = d; r.Checked += (_, _) => Go(id);
-                Nav.Children.Add(r); _navButtons[id] = r;
+                var r = new RadioButton { Style = S("Room"), GroupName = "rooms", Content = room };
+                r.Click += (_, _) => Go(_lastIn.TryGetValue(room, out var last) ? last : Pages.First(p => p.section == room).id);
+                Nav.Children.Add(r); _rooms[room] = r;
             }
-            UpdateBadges();
+        }
+
+        /// <summary>Shows the pages of the room this page is in.</summary>
+        private void PaintNav()
+        {
+            string room = RoomOf(_page);
+            foreach (var (name, r) in _rooms) r.IsChecked = name == room;
+            if (room.Length > 0) _lastIn[room] = _page;
+            if (room != _room)
+            {
+                _room = room; SubNav.Children.Clear(); _navButtons.Clear();
+                foreach (var (id, label, _) in Pages.Where(p => p.section == room && room.Length > 0))
+                {
+                    var count = T("", 11.5, "Muted", FontWeights.Bold, new Thickness(6, 1, 0, 0));
+                    var r = new RadioButton { Style = S("Sub1"), GroupName = "pages", Content = new StackPanel { Orientation = Orientation.Horizontal, Children = { new TextBlock { Text = label }, count } } };
+                    r.Click += (_, _) => Go(id); SubNav.Children.Add(r); _navButtons[id] = r;
+                }
+            }
+            if (_navButtons.TryGetValue(_page, out var on)) on.IsChecked = true;
+            foreach (var (b, id) in new[] { (HelpBtn, "help"), (AccountBtn, "account"), (SettingsBtn, "settings") }) b.Foreground = B(id == _page ? "Accent" : "Text");
         }
 
         private void UpdateBadges()
         {
-            void Set(string id, string t) { if (_navButtons.TryGetValue(id, out var r) && r.Content is DockPanel d && d.Children[0] is TextBlock b) b.Text = t; }
-            Set("tweaks", Tweaks.All.Count(t => t.Fits() && !t.Applied).ToString());
-            Set("games", Autopilot.Library.Count.ToString());
-            Set("journal", Store.State.Journal.Count(c => !c.Reverted).ToString());
-            Set("drivers", Store.State.LastDriverCount > 0 ? Store.State.LastDriverCount.ToString() : "");
+            void Set(string id, int n) { if (_navButtons.TryGetValue(id, out var r) && r.Content is StackPanel d && d.Children[1] is TextBlock b) { b.Text = n > 0 ? n.ToString() : ""; b.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed; } }
+            Set("tweaks", Tweaks.All.Count(t => t.Fits() && !t.Applied));
+            Set("games", Autopilot.Library.Count);
+            Set("journal", Store.State.Journal.Count(c => !c.Reverted));
+            Set("drivers", Store.State.LastDriverCount);
         }
 
         public void Go(string id)
         {
             if (_page == "gear" && id != "gear") GearStop();
             _page = id;
-            HelpDesk.Page = Pages.First(p => p.id == id).label.Split("  ", 2)[^1]; HelpDesk.Note($"Page: {HelpDesk.Page}");
-            if (_navButtons.TryGetValue(id, out var r) && r.IsChecked != true) r.IsChecked = true;
+            HelpDesk.Page = Pages.First(p => p.id == id).label; HelpDesk.Note($"Page: {HelpDesk.Page}");
+            PaintNav();
             Scroller.ScrollToTop();
             Render();
         }
@@ -158,20 +166,12 @@ namespace LucadoBooster
 
         private void Add(UIElement e) => Page.Children.Add(e);
         private void Head(string title, string sub) { Add(H1(title)); if (!string.IsNullOrEmpty(sub)) { var s = Sub(sub); s.Margin = new Thickness(0, 0, 0, 18); s.MaxWidth = 900; s.HorizontalAlignment = HorizontalAlignment.Left; Add(s); } }
-        private void Toast(string msg) { SEvent.Text = msg; }
+        private readonly DispatcherTimer _noteTimer = new() { Interval = TimeSpan.FromSeconds(6) };
+        private void Toast(string msg) { if (string.IsNullOrEmpty(msg)) return; NoteText.Text = msg; Note.Visibility = Visibility.Visible; _noteTimer.Stop(); _noteTimer.Start(); }
         private void Say(string msg) => MessageBox.Show(this, msg, "Lucado Booster");
 
-        private void UpdateChrome()
-        {
-            TCpu.Text = $"{Live.Cpu:0}%"; TGpu.Text = $"{Live.Gpu:0}%"; TRam.Text = $"{Live.RamUsedGb:0.0}/{Live.RamTotalGb:0}G";
-            TClock.Text = Live.ClockMhz > 0 ? $"{Live.ClockMhz:0} MHz" : "-"; TTimer.Text = $"{Native.CurrentTimerMs():0.00} ms";
-            _topSpark.InvalidateVisual();
-            if (!Store.State.AutoBoost) { PilotState.Text = "Autopilot off"; PilotState.Foreground = B("Muted"); PilotSub.Text = "Turn it on in Autopilot"; }
-            else if (Autopilot.Current != null) { PilotState.Text = Autopilot.Plain ? "Playing plain" : "Boosting"; PilotState.Foreground = B("Good"); PilotSub.Text = $"{Autopilot.Current.Name} · {DateTime.Now - Autopilot.CurrentSince:h\\:mm\\:ss}"; }
-            else { PilotState.Text = "Autopilot on"; PilotState.Foreground = B("Good"); PilotSub.Text = $"Watching {Autopilot.Library.Count} games · {Live.Procs:0} processes"; }
-            SPilot.Text = Store.State.AutoBoost ? "Autopilot on" : "Autopilot off";
-            SUndo.Text = $"{Store.State.Journal.Count(c => !c.Reverted)} undo points";
-        }
+        /// <summary>Redraws the page that shows whether autopilot is on.</summary>
+        private void UpdateChrome() { if (_page == "home") Render(); }
 
         // ---------- power mode ----------
         private int _mode = 2;
@@ -179,12 +179,6 @@ namespace LucadoBooster
         {
             string a = Regex.Match(Native.PowerCfg("/getactivescheme"), "[0-9a-fA-F-]{36}").Value;
             _mode = a.Equals(Booster.Ultimate, StringComparison.OrdinalIgnoreCase) ? 4 : a.Equals(Booster.High, StringComparison.OrdinalIgnoreCase) ? 3 : a.Equals(Modes[0].guid, StringComparison.OrdinalIgnoreCase) ? 1 : 2;
-            PaintPower();
-        }
-        private void PaintPower()
-        {
-            PowerName.Text = Modes[_mode].name;
-            for (int i = 0; i < 5; i++) ((Border)PowerSteps.Children[i]).Background = i <= _mode ? B("Brand") : B("Track");
         }
         private void ShiftPower(int d)
         {
@@ -198,7 +192,7 @@ namespace LucadoBooster
             // the two saver steps share Windows' Power saver plan; Super save also caps the CPU at 70% for the quietest fan
             Native.PowerCfg($"/setacvalueindex scheme_current 54533251-82be-4824-96c1-47b60b740d00 bc5038f7-23e0-4960-96da-33abaf5935ec {(next == 0 ? 70 : 100)}");
             Native.PowerCfg("/setactive scheme_current");
-            _mode = next; PaintPower(); Toast($"Power mode: {Modes[next].name}");
+            _mode = next; Toast($"Gear {next + 1}: {Modes[next].name}"); if (_page == "home") Render();
         }
 
         // ---------- boost now: everything in the safe catalogue that's off, plus memory and the timer ----------
@@ -208,8 +202,8 @@ namespace LucadoBooster
             var open = Tweaks.Open(Tweaks.Bundles[0]).Where(t => t.Category != "Input").ToList();
             int done = open.Count(t => Tweaks.ApplyOne(t) == null);
             long freed = Memory.TrimAll();
-            Toast($"Boosted: {done} safe tweak(s) applied, {Hw.Size(Math.Max(0, freed))} of memory freed.");
             Render();
+            Toast($"Green light. {done} fix{(done == 1 ? "" : "es")} turned on, {Hw.Size(Math.Max(0, freed))} of memory freed.");
         }
 
         // ---------- keyboard: Ctrl+K for the command list, Ctrl+1..9 for pages ----------
@@ -224,9 +218,9 @@ namespace LucadoBooster
         private void Palette()
         {
             var actions = new List<(string name, Action run)>();
-            foreach (var p in Pages) actions.Add(("Go to " + p.label.Substring(3).Trim(), () => Go(p.id)));
+            foreach (var p in Pages) actions.Add(("Go to " + p.label, () => Go(p.id)));
             actions.Add(("Report a problem or ask for help", () => Go("help")));
-            actions.Add(("Boost now", BoostNow));
+            actions.Add(("Green light: turn on every gentle fix", BoostNow));
             actions.Add(("Free memory", () => Toast($"Freed {Hw.Size(Math.Max(0, Memory.TrimAll()))} of memory.")));
             actions.Add(("Undo everything Lucado Booster changed", () => { int n = Booster.UndoAll(); Toast($"Put back {n} session change(s)."); }));
             actions.Add(("Clear cached files from memory", () => { double mb = Standby.Clear(); Toast(mb < 0 ? "That needs administrator rights." : $"Cleared {mb / 1024:0.0} GB of cached files."); }));

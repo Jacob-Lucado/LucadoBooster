@@ -44,10 +44,10 @@ namespace LucadoBooster.Core
             foreach (var d in DriveHealth.Last ?? new()) if (d.Bad) f.Add(new Finding { Title = $"{d.Name} may be failing", Detail = "The drive itself reports a problem. Back up what matters today, then see the details on the Storage page.", Level = "Fix now", Cost = 20, Page = "storage" });
             foreach (var c in (Crashes.Last ?? new()).Where(c => c.Pc && c.Kind is "gpu" or "blue" or "hardware" or "memory").Where(c => c.When.Count(w => DateTime.Now - w < TimeSpan.FromDays(14)) >= (c.Kind == "blue" ? 1 : 2)).Take(3))
                 f.Add(new Finding { Title = $"{c.Title}, {c.When.Count} time{(c.When.Count == 1 ? "" : "s")} this month", Detail = $"{c.What} {c.Try}", Level = "Worth fixing", Cost = 8, Page = "crashes" });
-            Tw("plan-high", "High performance power plan", "Switch the active plan from Balanced to High performance. Autopilot already does this while you play.", 4);
+            Tw("plan-high", "Windows is saving power", "The High performance plan keeps the CPU ready. Autopilot switches to it during games, this makes it permanent.", 4);
             Tw("dvr-off", "Background game recording is on", "Xbox Game Bar is recording the last few minutes behind every game.", 7);
             Tw("gamemode", "Game Mode is off", "Windows Update and maintenance can run in the middle of a game.", 6);
-            Tw("mmcss-games", "Raise the priority of the Games multimedia task", "Give Windows' Games scheduling profile GPU priority 8, priority 6 and the High category.", 4);
+            Tw("mmcss-games", "Games don't go first yet", "Windows can put games ahead of other work on the CPU and graphics card. Right now it doesn't.", 4);
             Tw("mouse-accel", "Mouse acceleration is on", "The same hand movement lands in different places depending on speed.", 4);
             Tw("cpu-max", "The CPU is capped below 100%", "Something set the maximum processor state lower, which turns boost clocks off.", 8, "Fix now");
             Tw("sticky", "Sticky Keys pops up when you tap Shift", "Five taps on Shift throws you out to the desktop.", 2);
@@ -73,6 +73,6 @@ namespace LucadoBooster.Core
 
         public static int Score(List<Finding> f) => Math.Clamp(100 - f.Sum(x => x.Cost), 0, 100);
 
-        public static string Verdict(int score) => score >= 95 ? "Tuned" : score >= 85 ? "Solid" : score >= 70 ? "Good, with room" : score >= 50 ? "Holding you back" : "Needs work";
+        public static string Verdict(int score) => score >= 95 ? "Ready to race" : score >= 85 ? "Nearly ready" : score >= 70 ? "Give it a tune-up" : score >= 50 ? "Bring it into the pits" : "Leave it on the jacks";
     }
 }

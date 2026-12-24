@@ -19,6 +19,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets\creator.png" />
+    <Resource Include="Assets\pit.png" />
+    <Resource Include="Assets\LucadoPit.ttf" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" Version="3.1.23" />

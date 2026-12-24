@@ -47,7 +47,7 @@ namespace LucadoBooster
             if (e.Args.Contains("--shots") || e.Args.Contains("--sizes")) Store.State.AutoUpdate = false; // the test copy would replace itself halfway through
             Hw.Read();
             Live.Start();
-            // live numbers run all the time (not only while the window is open), since the session black box reads them
+            // live numbers run all the time (not only while the window is open), since the session race recorder reads them
             _live = new System.Threading.Timer(_ => { try { Live.Sample(); } catch { } }, null, 0, 1000);
             WinStartup.Apply(Store.State.StartWithWindows);
             Autopilot.Start();

@@ -14,100 +14,6 @@ namespace LucadoBooster
 {
     public partial class MainWindow
     {
-        // =============== Dashboard ===============
-        private void HomePage()
-        {
-            var findings = Findings.Check();
-            int score = Findings.Score(findings);
-            int open = Tweaks.All.Count(t => t.Fits() && !t.Applied && !t.Locked);
-
-            // status strip + gauges
-            var strip = new DockPanel();
-            var gauges = new StackPanel { Orientation = Orientation.Horizontal };
-            foreach (var (cap, f) in new (string, Func<double>)[] { ("CPU", () => Live.Cpu), ("GPU", () => Live.Gpu), ("RAM", () => Live.Ram), ("Disk", () => Live.Disk) })
-            {
-                var g = new Gauge { Caption = cap, Value = f, Margin = new Thickness(8, 0, 0, 0) };
-                gauges.Children.Add(g); _live.Add(g.InvalidateVisual);
-            }
-            DockPanel.SetDock(gauges, Dock.Right); strip.Children.Add(gauges);
-            var dots = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
-            double sysFull = 0; try { var d = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory)); sysFull = 100 - d.AvailableFreeSpace * 100.0 / d.TotalSize; } catch { }
-            UIElement Dot(string k, string v, string brush) => new StackPanel { Margin = new Thickness(0, 0, 26, 8), Children = { Label(k), Mono(v, 13, brush) } };
-            dots.Children.Add(Dot("Tweaks", $"{Tweaks.All.Count(t => t.Fits() && t.Applied)} live", "Good"));
-            dots.Children.Add(Dot("Rights", Native.IsAdmin ? "admin" : "standard", Native.IsAdmin ? "Good" : "Warn"));
-            var timerTxt = Mono($"{Native.CurrentTimerMs():0.00} ms", 13, "Accent"); _live.Add(() => timerTxt.Text = $"{Native.CurrentTimerMs():0.00} ms");
-            dots.Children.Add(new StackPanel { Margin = new Thickness(0, 0, 26, 8), Children = { Label("Timer"), timerTxt } });
-            dots.Children.Add(Dot("Cores", Hw.Hybrid ? $"{Hw.PCores}P + {Hw.ECores}E" : $"{Hw.Physical} / {Hw.Logical} thr", "Text"));
-            dots.Children.Add(Dot("System drive", $"{sysFull:0}% full", sysFull > 90 ? "Bad" : "Text"));
-            dots.Children.Add(Dot("Games", Autopilot.Library.Count.ToString(), "Text"));
-            strip.Children.Add(dots);
-            // on a narrow window the dials go under the facts instead of squashing them
-            strip.SizeChanged += (_, e) => { bool slim = e.NewSize.Width < 860; DockPanel.SetDock(gauges, slim ? Dock.Bottom : Dock.Right); gauges.Margin = new Thickness(0, slim ? 6 : 0, 0, 0); };
-            Add(Card(strip));
-
-            // condition + this machine
-            var cond = new DockPanel();
-            var dial = new Gauge { Caption = "Condition", Value = () => score, Width = 150, Height = 150, Color = B("Good"), Margin = new Thickness(0, 0, 20, 0) };
-            DockPanel.SetDock(dial, Dock.Left); cond.Children.Add(dial);
-            cond.Children.Add(Stack(Label("State of the machine"), T(Findings.Verdict(score), 26, "Text", FontWeights.Bold),
-                Sub($"{open} tweak(s) ready to apply, {Store.State.Journal.Count(c => !c.Reverted)} changes recorded and undoable."),
-                Row(Btn("⚡ Boost now", BoostNow, true), Btn("Review tweaks", () => Go("tweaks")), Btn("Free memory", () => { Toast($"Freed {Hw.Size(Math.Max(0, Memory.TrimAll()))} of memory."); }))));
-            var machine = Stack(Label("This machine"), KV("CPU", Hw.Cpu), KV("Cores", Hw.Hybrid ? $"{Hw.PCores} performance + {Hw.ECores} efficiency, {Hw.Logical} threads" : $"{Hw.Physical} cores, {Hw.Logical} threads"),
-                KV("GPU", Hw.Gpu), KV("Driver", Hw.GpuDriver), Core.Gpu.Has ? KV("GPU now", $"{Core.Gpu.Temp:0} °C, {Core.Gpu.Watts:0} W, {Core.Gpu.VramUsedGb:0.0} of {Core.Gpu.VramTotalGb:0} GB") : null, KV("Memory", Hw.Memory), KV("Display", Hw.Display, Hw.RefreshMax > Hw.RefreshNow ? "Warn" : "Text"), KV("System disk", Hw.SystemDisk), KV("Windows", Hw.Windows));
-            var ready = Tweaks.Open(Tweaks.Bundles[0]).Take(3).ToList();
-            if (ready.Count > 0)
-            {
-                machine.Children.Add(Label("Ready to apply")); machine.Children[^1].SetValue(MarginProperty, new Thickness(0, 12, 0, 4));
-                foreach (var t in ready)
-                {
-                    var r = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
-                    var b = Btn("Apply", () => { Toast(Tweaks.ApplyOne(t) ?? $"Applied: {t.Name}"); Render(); }, false, true); DockPanel.SetDock(b, Dock.Right);
-                    r.Children.Add(b); r.Children.Add(T("● " + t.Name, 13, "Text"));
-                    machine.Children.Add(r);
-                }
-            }
-            var g2 = new Grid(); g2.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.25, GridUnitType.Star) }); g2.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            var left = Stack(Card(cond));
-            // live telemetry
-            var cpuSpark = new Spark { Source = () => Live.CpuHist, Height = 70 }; var clockSpark = new Spark { Source = () => Live.ClockHist, AutoMax = true, Height = 70, Stroke = B("Purple") };
-            var gpuSpark = new Spark { Source = () => Live.GpuHist, Height = 70, Stroke = B("Good") }; var ramSpark = new Spark { Source = () => Live.RamHist, Height = 70, Stroke = B("Warn") };
-            foreach (var s in new[] { cpuSpark, clockSpark, gpuSpark, ramSpark }) _live.Add(s.InvalidateVisual);
-            var clockNow = Mono("", 11, "Muted"); _live.Add(() => clockNow.Text = $"{Live.ClockMhz:0} MHz now · {Live.MaxMhz:0} MHz rated");
-            left.Children.Add(Card(Stack(Label("Live telemetry · 1 second samples"), Cols(2,
-                Stack(Sub("CPU load"), cpuSpark), Stack(Sub("CPU clock"), clockSpark)), Cols(2, Stack(Sub("GPU load"), gpuSpark), Stack(Sub("Memory"), ramSpark)), clockNow)));
-            Grid.SetColumn(left, 0); g2.Children.Add(left);
-            var right = Card(machine, new Thickness(14, 0, 0, 14)); Grid.SetColumn(right, 1); g2.Children.Add(right);
-            g2.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); g2.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            // one under the other on a narrow window
-            g2.SizeChanged += (_, e) =>
-            {
-                bool slim = e.NewSize.Width < 760; if (slim == (Grid.GetRow(right) == 1)) return;
-                Grid.SetRow(right, slim ? 1 : 0); Grid.SetColumn(right, slim ? 0 : 1); g2.ColumnDefinitions[1].Width = slim ? new GridLength(0) : new GridLength(1, GridUnitType.Star); right.Margin = new Thickness(slim ? 0 : 14, 0, 0, 14);
-            };
-            Add(g2);
-
-            // what's happening now
-            if (Autopilot.Current != null)
-                Add(Card(Stack(Label(Autopilot.Plain ? "Playing without the boost" : "Boosting now"), H2(Autopilot.Current.Name), Sub($"Since {Autopilot.CurrentSince:h:mm tt} · from {Autopilot.Current.Source}"), Wrap(Autopilot.CurrentApplied.Select(a => (UIElement)Chip(a)).ToArray()))));
-
-            if (JumpBack() is UIElement jump) Add(jump);
-
-            // findings
-            Add(T($"Findings · {findings.Count} open", 12, "Muted", FontWeights.Bold, new Thickness(0, 6, 0, 8)));
-            if (findings.Count == 0) Add(Card(Sub("Nothing to fix. This PC is set up well.")));
-            foreach (var f in findings)
-            {
-                string col = f.Level == "Fix now" ? "Bad" : f.Level == "Worth fixing" ? "Warn" : "Accent";
-                var d = new DockPanel();
-                if (f.Fix != null) { var b = Btn(f.Level == "Note" && !Native.IsAdmin && f.Title.Contains("administrator") ? "Restart as admin" : "Fix", () => { Toast(f.Fix() ?? $"Fixed: {f.Title}"); Hw.Screen(); Render(); }, f.Level == "Fix now", false); DockPanel.SetDock(b, Dock.Right); b.VerticalAlignment = VerticalAlignment.Center; d.Children.Add(b); }
-                else if (f.Page != null) { var b = Btn("Show me", () => Go(f.Page)); DockPanel.SetDock(b, Dock.Right); b.VerticalAlignment = VerticalAlignment.Center; d.Children.Add(b); }
-                var bar = new Border { Width = 3, Background = B(col), CornerRadius = new CornerRadius(2), Margin = new Thickness(0, 0, 14, 0) }; DockPanel.SetDock(bar, Dock.Left); d.Children.Add(bar);
-                var title = Titled(); title.Children.Add(T(f.Title, 14.5, "Text", FontWeights.SemiBold)); title.Children.Add(Tag(f.Level, col));
-                d.Children.Add(Stack(title, Sub(f.Detail)));
-                Add(Card(d, new Thickness(0, 0, 0, 8), 14));
-            }
-        }
-
         // =============== Autopilot ===============
         private void PilotPage()
         {
@@ -115,7 +21,7 @@ namespace LucadoBooster
             Head("Autopilot", "Runs on its own from the tray. Start a game from any launcher and it gets its profile; close it and everything goes back.");
             Add(Card(Stack(
                 Switch("Auto-boost games", $"Watching {Autopilot.Library.Count} games from Steam, Epic, GOG, Xbox, Riot, Ubisoft, Battle.net, EA and the ones you added.", s.AutoBoost, v => { s.AutoBoost = v; Store.Save(); UpdateChrome(); }),
-                Switch("ProBalance", "While you play, a background program that takes more than its share of the CPU is moved down a notch until it calms down.", s.ProBalance, v => { s.ProBalance = v; Store.Save(); }),
+                Switch("Wave slow traffic aside", "While you play, a background program that hogs the CPU has to let your game past until it settles down.", s.ProBalance, v => { s.ProBalance = v; Store.Save(); }),
                 Switch("Focus boost", "The window you're using gets above-normal priority while it's in front, and goes back when you switch away.", s.FocusBoost, v => { s.FocusBoost = v; Store.Save(); }),
                 Switch("Pin games to performance cores", Hw.Hybrid ? $"Your CPU has {Hw.PCores} performance and {Hw.ECores} efficiency cores. Games stay on the fast ones." : "Your CPU has one kind of core, so there's nothing to pin to. Leave it on in case that changes.", s.PerformanceCores, v => { s.PerformanceCores = v; Store.Save(); }),
                 Switch("Count frames", Native.IsAdmin ? "Records the frame rate of every session, with the slowest 1% and 0.1%. Windows reports the frames; nothing touches the game." : "Needs administrator rights.", s.CountFrames, v => { s.CountFrames = v; Store.Save(); }),
@@ -133,7 +39,7 @@ namespace LucadoBooster
             MakeRoom();
             var log = Stack(H2("What it's been doing"));
             lock (Balancer.Log) foreach (string l in Enumerable.Reverse(Balancer.Log).Take(40)) log.Children.Add(Mono(l, 12, "Muted"));
-            if (Balancer.Log.Count == 0) log.Children.Add(Sub("Nothing yet. ProBalance, rules and idle power show up here as they happen."));
+            if (Balancer.Log.Count == 0) log.Children.Add(Sub("Nothing yet. Traffic control, rules and idle power show up here as they happen."));
             Add(Card(log));
             Add(Card(Stack(H2("Never touched"), Sub("Anti-cheat (BattlEye, Easy Anti-Cheat, Vanguard, FACEIT, EA AntiCheat), Windows system processes, game files and drivers. Every change uses settings you could make yourself in Windows, and every one is undoable."))));
         }
@@ -217,8 +123,8 @@ namespace LucadoBooster
         private void SessionsPage()
         {
             var all = Store.State.Sessions;
-            var top = Stack(Label("Black box"), T(Autopilot.Current != null ? $"Recording {Autopilot.Current.Name}" : "Waiting", 24, "Text", FontWeights.Bold),
-                Sub("The black box opens by itself when autopilot boosts a game and closes when it exits. Only boosted games are recorded, and nothing leaves your PC."));
+            var top = Stack(Label("Race recorder"), T(Autopilot.Current != null ? $"Recording {Autopilot.Current.Name}" : "Waiting", 24, "Text", FontWeights.Bold),
+                Sub("Starts when autopilot boosts a game, stops when you close it. It only records boosted games, and the recordings stay on this PC."));
             if (Autopilot.Current != null) { var sp = new Spark { Source = () => Live.CpuHist, Height = 60 }; _live.Add(sp.InvalidateVisual); top.Children.Add(sp); }
             Add(Card(top));
             Add(Suspects());
@@ -295,12 +201,12 @@ namespace LucadoBooster
                 _benchNote = await Task.Run(() => Bench.Prove(m => Dispatcher.BeginInvoke(() => status.Text = m)));
                 Render();
             });
-            head.Children.Add(Stack(H1("Measure, then change"), Sub("Single core speed, all-core throughput, memory bandwidth and timer precision on this PC. It's a score for comparing this PC against itself, not frames per second. Run it before you change something and again after."),
+            head.Children.Add(Stack(H1("Take it for a lap"), Sub("Times your CPU, memory and timer. The numbers are for racing this PC against itself, so do a lap before a change and another one after. It doesn't measure frames per second."),
                 Row(run, prove, Switch("Include a disk pass (256 MB, deleted after)", "", Store.State.BenchDisk, v => { Store.State.BenchDisk = v; Store.Save(); })),
                 Row(T("Label this run", 12.5, "Muted", null, new Thickness(0, 6, 8, 0)), note), status));
             Add(Card(head));
-            if (_benchNote.Length > 0) Add(Card(Stack(Label("Prove it"), T(_benchNote, 13.5))));
-            else Add(Card(Stack(Label("Prove it"), H2("Measure it, don't argue about it"), Sub("Three rounds that alternate between how Windows had it and how Lucado Booster sets it. A difference only counts if it's bigger than the noise between rounds. Your PC is put back exactly as it was."))));
+            if (_benchNote.Length > 0) Add(Card(Stack(Label("Head to head"), T(_benchNote, 13.5))));
+            else Add(Card(Stack(Label("Head to head"), H2("Stock against tuned, best of three"), Sub("Laps with Windows' own settings and laps with ours, taking turns three times. If the gap is smaller than the usual wobble between laps, we call it a draw. Everything is put back afterwards."))));
             if (last != null)
                 Add(Cols(5, Stat($"{last.CpuSingle:0}", "Single core", "M ops/s"), Stat($"{last.CpuMulti:0}", "All cores", $"across {Hw.Logical} threads"), Stat($"{last.MemoryGBs:0.0}", "Memory", "GB/s copy"),
                     Stat(last.DiskWriteMBs > 0 ? $"{last.DiskWriteMBs:0}/{last.DiskReadMBs:0}" : "-", "Disk", "MB/s write/read"), Stat($"{Bench.TimerGranularity():0.00}", "Timer now", "ms per 1 ms sleep")));
