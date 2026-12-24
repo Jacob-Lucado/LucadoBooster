@@ -169,6 +169,14 @@ namespace LucadoBooster.Core
             _ = Task.Run(async () => { try { await Call("session", new { title = r.Game, appid = AppId(g), minutes = (int)Math.Round(min), fps = (int)Math.Round(r.AvgFps), low = (int)Math.Round(r.Low1) }); } catch { } });
         }
 
+        /// <summary>Posts a session on the person's Game Junkies timeline. Gives back the post's address, or says why it didn't work.</summary>
+        public static async Task<string> Share(SessionReport r, Game g)
+        {
+            var src = r.FpsLine; int step = Math.Max(1, (int)Math.Ceiling(src.Count / 70.0)); var line = Enumerable.Range(0, src.Count / step).Select(i => (int)Math.Round(src.Skip(i * step).Take(step).Average())).ToList();
+            var o = await Call("share", new { title = r.Game, appid = AppId(g), minutes = Math.Max(1, (int)Math.Round((r.Ended - r.Started).TotalMinutes)), fps = (int)Math.Round(r.AvgFps), low = (int)Math.Round(r.Low1), stutters = r.Watched ? r.Stutters.Count : (int?)null, temp = (int)Math.Round(r.PeakGpuTemp), line, gpu = Store.State.ShareRig ? Regex.Replace(Hw.Gpu, @"\(R\)|\(TM\)", "") : "", cpu = Store.State.ShareRig ? Regex.Replace(Hw.Cpu, @"\s*\d+-Core Processor|\(R\)|\(TM\)| CPU @.*$", "") : "" }).ConfigureAwait(false);
+            return Site + Str(o, "url");
+        }
+
         private static int _n, _busy;
         public static void Start() => _timer = new Timer(async _ => 
         {

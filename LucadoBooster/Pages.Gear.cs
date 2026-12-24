@@ -234,6 +234,16 @@ namespace LucadoBooster
             var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(1200, 675, 96, 96, PixelFormats.Pbgra32); bmp.Render(root); bmp.Freeze(); return bmp;
         }
 
+        private readonly HashSet<DateTime> _posted = new();
+        private async void ShareSession(SessionReport r)
+        {
+            if (!Account.SignedIn) { Toast("Sign in on the Game Junkies page first, then this posts for you."); return; }
+            if (!_posted.Add(r.Started)) { Toast("You already posted that one."); return; }
+            Toast("Posting...");
+            try { string url = await Account.Share(r, Autopilot.Library.FirstOrDefault(x => x.Folder.Equals(r.Folder, StringComparison.OrdinalIgnoreCase))); Toast("Posted."); Account.Open(url); }
+            catch (Exception e) { _posted.Remove(r.Started); Toast(e is System.Net.Http.HttpRequestException ? e.Message : "Couldn't reach steamvaluechecker.com. Try again in a minute."); }
+        }
+
         private void SavePicture(SessionReport r)
         {
             string safe = string.Concat(r.Game.Select(c => System.IO.Path.GetInvalidFileNameChars().Contains(c) ? '-' : c));
