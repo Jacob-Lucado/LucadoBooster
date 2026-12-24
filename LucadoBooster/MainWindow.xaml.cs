@@ -49,7 +49,7 @@ namespace LucadoBooster
             Loaded += (_, _) => Dispatcher.BeginInvoke(() => WindowFit.Keep(this), System.Windows.Threading.DispatcherPriority.Loaded);
             StateChanged += (_, _) => { if (WindowState == WindowState.Normal && IsVisible) Dispatcher.BeginInvoke(() => WindowFit.Keep(this), System.Windows.Threading.DispatcherPriority.Loaded); };
             // on a narrow window the name and the button make way for the rooms
-            SizeChanged += (_, e) => { Brand.Visibility = e.NewSize.Width < 1080 ? Visibility.Collapsed : Visibility.Visible; BoostBtn.Visibility = e.NewSize.Width < 900 ? Visibility.Collapsed : Visibility.Visible; };
+            SizeChanged += (_, e) => { Brand.Visibility = e.NewSize.Width < 1080 ? Visibility.Collapsed : Visibility.Visible; BoostBtn.Visibility = e.NewSize.Width < 900 ? Visibility.Collapsed : Visibility.Visible; foreach (var r in _rooms.Values) r.FontSize = e.NewSize.Width < 780 ? 14 : 17; };
             BuildNav();
             PaletteBtn.Click += (_, _) => Palette(); BoostBtn.Click += (_, _) => BoostNow();
             HelpBtn.Click += (_, _) => Go("help"); AccountBtn.Click += (_, _) => Go("account"); SettingsBtn.Click += (_, _) => Go("settings");
