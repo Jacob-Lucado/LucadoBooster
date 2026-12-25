@@ -14,7 +14,7 @@ namespace LucadoBooster
     public partial class MainWindow
     {
         // =============== Storage ===============
-        private List<Junk> _junk;
+        private List<Junk> _junk; private bool _junkBusy;
         private Storage.Scan _scan;
         private List<List<(string path, long bytes)>> _dupes;
         private List<(string path, long bytes, DateTime touched)> _stale;
@@ -68,7 +68,7 @@ namespace LucadoBooster
             else Add(Card(Stack(H2("Pick a drive and scan it"), Sub("The scan only reads. It lists the biggest folders, the biggest files and which file types take the space, so cleaning is a decision instead of a guess."))));
 
             // safe cleanup
-            var head2 = new DockPanel(); var refresh = Btn("Measure sizes", () => { _junk = Cleaner.Find(); Render(); }, false, true); DockPanel.SetDock(refresh, Dock.Right);
+            var head2 = new DockPanel(); var refresh = Btn("Measure sizes", () => { _junk = null; Render(); }, false, true); DockPanel.SetDock(refresh, Dock.Right);
             long bin = Cleaner.BinSize();
             if (bin > 0)
             {
@@ -78,8 +78,12 @@ namespace LucadoBooster
             else head2.Children.Add(refresh);
             head2.Children.Add(T("Safe cleanup, always through the Recycle Bin", 14, "Text", FontWeights.Bold, new Thickness(0, 6, 0, 0)));
             Add(head2); Add(new Border { Height = 8 });
-            _junk ??= Cleaner.Find();
-            foreach (var j in _junk)
+            if (_junk == null) // counting files takes a while on a full PC, so the page doesn't wait for it
+            {
+                Add(Card(Sub("Adding up what can be cleaned…")));
+                if (!_junkBusy) { _junkBusy = true; Task.Run(Cleaner.Find).ContinueWith(t => Dispatcher.BeginInvoke(() => { _junkBusy = false; _junk = t.IsFaulted ? new() : t.Result; if (_page == "storage") Render(); })); }
+            }
+            foreach (var j in _junk ?? new())
             {
                 var d = new DockPanel();
                 var acts = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -127,8 +131,8 @@ namespace LucadoBooster
         {
             _scanCts?.Cancel(); _scanCts = new CancellationTokenSource(); var ct = _scanCts.Token;
             _scanStatus = $"Reading {root}…"; Render();
-            Task.Run(() => Storage.Drive(root, m => Dispatcher.BeginInvoke(() => { _scanStatus = m; if (_page == "storage" && Page.Children.Count > 1 && Page.Children[1] is Border b && b.Child is StackPanel sp && sp.Children[0] is TextBlock tb) tb.Text = m; }), ct))
-                .ContinueWith(t => Dispatcher.BeginInvoke(() => { _scan = t.Result; _scanCts = null; _scanStatus = ""; if (_page == "storage") Render(); }));
+            Task.Run(() => Storage.Drive(root, m => Dispatcher.BeginInvoke(() => { if (ct.IsCancellationRequested) return; _scanStatus = m; if (_page == "storage" && Page.Children.Count > 1 && Page.Children[1] is Border b && b.Child is StackPanel sp && sp.Children[0] is TextBlock tb) tb.Text = m; }), ct))
+                .ContinueWith(t => Dispatcher.BeginInvoke(() => { if (ct.IsCancellationRequested) return; /* another scan took over */ if (t.IsFaulted) Toast("That drive couldn't be read."); else _scan = t.Result; _scanCts = null; _scanStatus = ""; if (_page == "storage") Render(); }));
         }
 
         private void RunFind(bool dupes)
@@ -136,13 +140,13 @@ namespace LucadoBooster
             _scanCts?.Cancel(); _scanCts = new CancellationTokenSource(); var ct = _scanCts.Token;
             _scanStatus = dupes ? "Looking for copies (this hashes big files, it can take a minute)…" : "Walking your folders…"; Render();
             Task.Run(() => { if (dupes) _dupes = Storage.Duplicates(null, ct); else _stale = Storage.Stale(null, ct); })
-                .ContinueWith(_ => Dispatcher.BeginInvoke(() => { _scanCts = null; _scanStatus = ""; if (_page == "storage") Render(); }));
+                .ContinueWith(_ => Dispatcher.BeginInvoke(() => { if (ct.IsCancellationRequested) return; _scanCts = null; _scanStatus = ""; if (_page == "storage") Render(); }));
         }
 
         private bool Confirm(string q) => MessageBox.Show(this, q, "Lucado Booster", MessageBoxButton.YesNo) == MessageBoxResult.Yes;
 
         // =============== Drivers ===============
-        private bool _drvBusy;
+        private bool _drvBusy, _drvReading;
         private string _drvStatus = "";
         private List<InstalledDriver> _drvInstalled;
         private readonly HashSet<string> _drvPicked = new();
@@ -152,7 +156,13 @@ namespace LucadoBooster
             Head("Drivers", "Driver updates from Windows Update, where NVIDIA, AMD, Intel, Realtek and device makers publish their signed drivers. Gaming drivers (graphics, audio, network, controllers and chipset) are listed first.");
 
             // graphics card
-            var gpu = (_drvInstalled ??= Drivers.Installed()).FirstOrDefault(d => d.Class == "DISPLAY" && !d.Device.Contains("Basic"));
+            if (_drvInstalled == null)
+            {
+                Add(Card(Sub("Reading which drivers are installed…")));
+                if (!_drvReading) { _drvReading = true; Task.Run(Drivers.Installed).ContinueWith(t => Dispatcher.BeginInvoke(() => { _drvReading = false; _drvInstalled = t.IsFaulted ? new() : t.Result; if (_page == "drivers") Render(); })); }
+                return;
+            }
+            var gpu = _drvInstalled.FirstOrDefault(d => d.Class == "DISPLAY" && !d.Device.Contains("Basic"));
             var (appName, appPath) = Drivers.VendorApp();
             var g = new DockPanel();
             var gAct = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -162,7 +172,7 @@ namespace LucadoBooster
             string ver = gpu == null ? "?" : Hw.GpuVendor == "NVIDIA" ? $"{Drivers.NvidiaVersion(gpu.Version)} ({gpu.Version})" : gpu.Version;
             int age = gpu?.AgeDays ?? -1;
             g.Children.Add(Stack(Label("Graphics driver"), T(Hw.Gpu, 16, "Text", FontWeights.Bold), Mono($"Version {ver}" + (gpu != null && gpu.Date != DateTime.MinValue ? $" · {gpu.Date:MMM d, yyyy}" : ""), 12, age > 120 ? "Warn" : "Muted"),
-                Sub(age < 0 ? "" : age > 120 ? $"This driver is about {age / 30} months old. New ones usually bring fixes and speed for recent games." : age > 45 ? "A few weeks old. Game Ready and Adrenalin drivers come out every few weeks, so it's worth a check." : "Recent. Nice."),
+                Sub(age < 0 ? "" : gpu.Date.Year < 2010 ? "This is the plain driver that comes with Windows. Your graphics card's own driver is usually a lot faster in games." : age > 120 ? $"This driver is about {age / 30} months old. New ones usually bring fixes and speed for recent games." : age > 45 ? "A few weeks old. Game Ready and Adrenalin drivers come out every few weeks, so it's worth a check." : "Recent. Nice."),
                 Hw.GpuVendor is "NVIDIA" or "AMD" ? Sub($"The very newest {(Hw.GpuVendor == "NVIDIA" ? "Game Ready" : "Adrenalin")} drivers reach {(appName ?? (Hw.GpuVendor == "NVIDIA" ? "the NVIDIA App" : "AMD Software"))} a few weeks before Windows Update, so check there too.") : null));
             Add(Card(g));
 

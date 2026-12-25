@@ -108,8 +108,8 @@ namespace LucadoBooster
                 if (o is UIElement { IsVisible: false }) return;
                 if (o is TextBlock t && t.Text is { Length: > 2 and < 160 } s)
                 {
-                    if (Regex.IsMatch(s, @"^(Loading|Checking|Looking|Reading|Getting|Finding|Connecting|Fetching|One moment|Working|Counting|Scanning)\b.*(…|\.\.\.)$")) Say($"STILL WAITING {page}: \"{s}\"");
-                    if (Regex.IsMatch(s, @"\b(NaN|null|undefined|System\.\w+|Infinity|∞)\b|\{[0-9]\}|Exception|HttpRequest|No such host|actively refused|SSL connection|StatusCode|127\.0\.0\.1:9\b") || s.Contains("System.Windows")) Say($"RAW TEXT {page}: \"{s}\"");
+                    if (Regex.IsMatch(s, @"^(Adding|Asking|Loading|Checking|Looking|Reading|Getting|Finding|Connecting|Fetching|One moment|Working|Counting|Scanning)\b.*(…|\.\.\.)$")) Say($"STILL WAITING {page}: \"{s}\"");
+                    if (Regex.IsMatch(s, @"\b(NaN|null|undefined|System\.\w+|Infinity|∞)\b|\{[0-9]\}|Exception|HttpRequest|couldn't open|No such host|actively refused|SSL connection|StatusCode|127\.0\.0\.1:9\b") || s.Contains("System.Windows")) Say($"RAW TEXT {page}: \"{s}\"");
                 }
                 for (int i = 0, n = VisualTreeHelper.GetChildrenCount(o); i < n; i++) Go(VisualTreeHelper.GetChild(o, i));
             }

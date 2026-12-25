@@ -154,7 +154,7 @@ namespace LucadoBooster
             void Paint()
             {
                 LivePing.Want(); chart.InvalidateVisual();
-                big.Text = LivePing.Now > 0 ? $"{LivePing.Now:0} ms" : "No answer"; sub.Text = $"±{LivePing.Jitter:0.0} ms jitter, {LivePing.Loss:0.0}% lost over the last {LivePing.Hist.Count} seconds";
+                big.Text = LivePing.Now > 0 ? $"{LivePing.Now:0} ms" : LivePing.Hist.Count < 3 ? "Asking…" : "No answer"; sub.Text = LivePing.Hist.Count < 3 ? "The first few pings are on their way." : $"±{LivePing.Jitter:0.0} ms jitter, {LivePing.Loss:0.0}% lost over the last {LivePing.Hist.Count} seconds";
             }
             var box = new TextBox { Text = s.PingHost, Width = 200 };
             void Use(string host) { host = host.Trim(); if (host.Length == 0 || Uri.CheckHostName(host) == UriHostNameType.Unknown) { Toast("Type a server name or address, like 1.1.1.1."); return; } s.PingHost = host; box.Text = host; Store.Save(); }

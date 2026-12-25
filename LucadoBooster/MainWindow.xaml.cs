@@ -163,8 +163,24 @@ namespace LucadoBooster
                 App.Note(e); LastProblem = e;
                 Add(Card(Stack(H2("This page couldn't open"), Sub(e.Message), Row(Btn("Try again", Render, true), Btn("Open the log", () => Open(App.LogFile))))));
             }
-            UpdateBadges();
+            UpdateBadges(); NameThem(Page);
         }
+
+        /// <summary>Switches and boxes without words of their own take the words next to them, so a screen reader can say what they do.</summary>
+        private static void NameThem(DependencyObject o)
+        {
+            foreach (var k in LogicalTreeHelper.GetChildren(o).OfType<DependencyObject>())
+            {
+                if (k is CheckBox { Content: null } or ComboBox or TextBox or Slider or Button { Content: null } && string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(k)))
+                {
+                    string near = (k as TextBox)?.Tag as string ?? "";
+                    for (DependencyObject up = o; near.Length == 0 && up != null && up is not StackPanel { Name: "Page" }; up = LogicalTreeHelper.GetParent(up)) near = Words(up);
+                    if (near.Length > 0) System.Windows.Automation.AutomationProperties.SetName(k, near);
+                }
+                NameThem(k);
+            }
+        }
+        private static string Words(DependencyObject o) { if (o is TextBlock t) return t.Text; if (o is Button or ComboBox) return ""; foreach (var k in LogicalTreeHelper.GetChildren(o).OfType<DependencyObject>()) if (Words(k) is { Length: > 1 } s) return s; return ""; }
 
         private void Add(UIElement e) => Page.Children.Add(e);
         private void Head(string title, string sub) { Add(H1(title)); if (!string.IsNullOrEmpty(sub)) { var s = Sub(sub); s.Margin = new Thickness(0, 0, 0, 18); s.MaxWidth = 900; s.HorizontalAlignment = HorizontalAlignment.Left; Add(s); } }

@@ -54,7 +54,7 @@ namespace LucadoBooster.Core
             if (Store.State.LastDriverCount > 0 && DateTime.Now - Store.State.LastDriverCheck < TimeSpan.FromDays(14))
                 f.Add(new Finding { Title = $"{Store.State.LastDriverCount} driver update{(Store.State.LastDriverCount == 1 ? "" : "s")} waiting", Detail = "Windows Update has newer drivers for this PC. Install them on the Drivers page.", Level = "Worth fixing", Cost = 5, Page = "drivers" });
             var gpuDate = GpuDriverDate();
-            if (gpuDate != DateTime.MinValue && (DateTime.Now - gpuDate).TotalDays > 120)
+            if (gpuDate.Year > 2010 && (DateTime.Now - gpuDate).TotalDays > 120)
                 f.Add(new Finding { Title = $"Your graphics driver is {(int)(DateTime.Now - gpuDate).TotalDays / 30} months old", Detail = "New drivers fix crashes and add performance for recent games. Check the Drivers page or your graphics card's app.", Level = "Worth fixing", Cost = 6, Page = "drivers" });
             if (SystemInformation.OnBattery) f.Add(new Finding { Title = "Running on battery", Detail = "Laptops cut CPU and GPU power hard on battery. Plug in for games.", Level = "Note", Cost = 0 });
             int startup = StartupApps.List().Count(e => e.Enabled);

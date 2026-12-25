@@ -101,7 +101,7 @@ namespace LucadoBooster.Core
         private static void Ram()
         {
             var m = new MemoryStatus(); GlobalMemoryStatusEx(m); RamBytes = (long)m.ullTotalPhys;
-            string type = "";
+            string type = ""; MemorySticks = MemorySpeed = 0; // counted again each time
             try
             {
                 using var q = new ManagementObjectSearcher("SELECT SMBIOSMemoryType, ConfiguredClockSpeed, Speed FROM Win32_PhysicalMemory");

@@ -25,7 +25,7 @@ namespace LucadoBooster
             var safeOpen = fits.Where(t => !t.Applied && !t.Locked && t.Risk == Risk.Safe).ToList();
             var top = Stack(
                 Row(find, Seg(new[] { ("all", $"All {fits.Count}"), ("on", $"On {on}"), ("off", $"Off {offCount}"), ("locked", $"Locked {locked}") }, _twShow, v => { _twShow = v; Rebuild(); }),
-                    Btn($"Turn on the {safeOpen.Count} gentle ones", () => { int n = safeOpen.Count(t => Tweaks.ApplyOne(t) == null); Toast($"Applied {n} safe tweak(s)."); Render(); }, true)),
+                    safeOpen.Count == 0 ? null : Btn(safeOpen.Count == 1 ? "Turn on the gentle one" : $"Turn on the {safeOpen.Count} gentle ones", () => { int n = safeOpen.Count(t => Tweaks.ApplyOne(t) == null), no = safeOpen.Count - n; Toast(no == 0 ? $"{n} turned on." : n == 0 ? "Windows on this PC doesn't offer what's left, so nothing changed." : $"{n} turned on. Windows on this PC doesn't offer the other {no}."); Render(); }, true)),
                 Row(Seg(new[] { ("All", "All") }.Concat(Tweaks.Categories.Select(c => (c, $"{c} {fits.Count(t => t.Category == c)}"))), _twCat, v => { _twCat = v; Rebuild(); })),
                 Sub($"{fits.Count} of these fit this PC. {on} on, {offCount} off, {locked} locked{(locked > 0 && !Native.IsAdmin ? " (restart as administrator to unlock)" : "")}"));
             Head("Tweaks", "Settings Windows gets wrong for games. Turn on a whole setup, or go through them one by one. All of them can be turned back off.");
