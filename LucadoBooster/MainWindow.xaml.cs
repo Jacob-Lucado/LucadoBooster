@@ -284,7 +284,7 @@ namespace LucadoBooster
 
         public Task UseAll(string dir, Action done)
         {
-            TestGame(); return UseTour.Run(this, dir, Pages.Select(p => (p.id, (Func<Task>)(() => { Go(p.id); return Task.CompletedTask; }))), "quit|restart as|restart to|reboot|shut ?down|sign out|as admin|end task|close them|uninstall", () => (Page, _page), done);
+            TestGame(); return UseTour.Run(this, dir, Pages.Select(p => (p.id, (Func<Task>)(() => { Go(p.id); return Task.CompletedTask; }))), "quit|update|Get it|restart as|restart to|reboot|shut ?down|sign out|as admin|end task|close them|uninstall", () => (Page, _page), done);
         }
 
         public async Task Shots(string dir, Action done)
