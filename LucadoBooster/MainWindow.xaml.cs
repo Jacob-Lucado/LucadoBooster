@@ -282,6 +282,11 @@ namespace LucadoBooster
                 .Where(p => Environment.GetCommandLineArgs() is var a && (Array.IndexOf(a, "--only") is var o && (o < 0 || o + 1 >= a.Length || p.Item1.StartsWith(a[o + 1], StringComparison.Ordinal)))), new[] { (700, 440), (860, 560), (1320, 860), (2560, 1400) }, done);
         }
 
+        public Task UseAll(string dir, Action done)
+        {
+            TestGame(); return UseTour.Run(this, dir, Pages.Select(p => (p.id, (Func<Task>)(() => { Go(p.id); return Task.CompletedTask; }))), "quit|restart as|restart to|reboot|shut ?down|sign out|as admin|end task|close them|uninstall", () => (Page, _page), done);
+        }
+
         public async Task Shots(string dir, Action done)
         {
             System.IO.Directory.CreateDirectory(dir);

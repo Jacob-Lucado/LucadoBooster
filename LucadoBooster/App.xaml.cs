@@ -44,7 +44,7 @@ namespace LucadoBooster
             new Thread(() => { while (true) { wake.WaitOne(); Dispatcher.BeginInvoke(ShowWindow); } }) { IsBackground = true }.Start();
 
             Store.Load(); Looks.Apply(); Account.PassChanged += () => Dispatcher.BeginInvoke(Looks.Apply);
-            if (e.Args.Contains("--shots") || e.Args.Contains("--sizes")) Store.State.AutoUpdate = false; // the test copy would replace itself halfway through
+            if (e.Args.Contains("--shots") || e.Args.Contains("--sizes") || e.Args.Contains("--use")) Store.State.AutoUpdate = false; // the test copy would replace itself halfway through
             Hw.Read();
             Live.Start();
             // live numbers run all the time (not only while the window is open), since the session race recorder reads them
@@ -82,6 +82,8 @@ namespace LucadoBooster
 
             int shots = Array.IndexOf(e.Args, "--shots"); // for testing: a picture of every page, then quit
             if (shots >= 0 && shots + 1 < e.Args.Length) _ = _window.Shots(e.Args[shots + 1], Quit);
+            int use = Array.IndexOf(e.Args, "--use"); // for testing: every button on every page
+            if (use >= 0 && use + 1 < e.Args.Length) _ = _window.UseAll(e.Args[use + 1], Quit);
             int sizes = Array.IndexOf(e.Args, "--sizes");
             if (sizes >= 0 && sizes + 1 < e.Args.Length) _ = _window.Sizes(e.Args[sizes + 1], Quit);
         }
