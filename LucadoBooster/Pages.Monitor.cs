@@ -127,7 +127,7 @@ namespace LucadoBooster
                 Sub("Starts when autopilot boosts a game, stops when you close it. It only records boosted games, and the recordings stay on this PC."));
             if (Autopilot.Current != null) { var sp = new Spark { Source = () => Live.CpuHist, Height = 60 }; _live.Add(sp.InvalidateVisual); top.Children.Add(sp); }
             Add(Card(top));
-            Add(Suspects());
+            if (WeekCard() is { } week) Add(week); Add(Suspects());
             if (all.Count == 0) { Add(Card(Sub("No sessions yet. Play a game from your library with autopilot on and it shows up here afterwards."))); return; }
 
             Add(T($"By game · {all.Select(x => x.Game).Distinct().Count()}", 12, "Muted", FontWeights.Bold, new Thickness(0, 4, 0, 8)));
@@ -158,7 +158,7 @@ namespace LucadoBooster
                               r.AvgGpu >= 95 ? "The graphics card ran flat out: lower resolution scale or turn on DLSS/FSR for more frames." :
                               $"Peak CPU {r.PeakCpu:0}% and peak memory {r.PeakRamPct:0}%: nothing in this session was close to a limit.";
                 var title = Titled(); title.Children.Add(T(r.Game, 16, "Text", FontWeights.Bold)); title.Children.Add(Tag(Hours((r.Ended - r.Started).TotalHours), "Muted")); if (r.Plain) title.Children.Add(Tag("without the boost", "Purple"));
-                d.Children.Add(Stack(title, Mono($"{r.Started:MMM d, yyyy h:mm tt}", 11, "Muted"), chart, Wrap(r.Applied.Select(a => (UIElement)Chip(a)).ToArray()), Sub(note), StutterList(r), Row(Btn("Copy picture", () => { try { Clipboard.SetImage(Picture(r)); Toast("Copied. Paste it into Discord or a post."); } catch (Exception e) { Toast(e.Message); } }, false, true), Btn("Save picture", () => SavePicture(r), false, true), Btn("Post to Game Junkies", () => ShareSession(r), true, true))));
+                d.Children.Add(Stack(title, Mono($"{r.Started:MMM d, yyyy h:mm tt}", 11, "Muted"), chart, Wrap(r.Applied.Select(a => (UIElement)Chip(a)).ToArray()), Sub(note), StutterList(r), SongList(r), Row(Btn("Copy picture", () => { try { Clipboard.SetImage(Picture(r)); Toast("Copied. Paste it into Discord or a post."); } catch (Exception e) { Toast(e.Message); } }, false, true), Btn("Save picture", () => SavePicture(r), false, true), Btn("Post to Game Junkies", () => ShareSession(r), true, true))));
                 Add(Card(d, new Thickness(0, 0, 0, 10)));
             }
             Add(Row(Btn("Forget history", () => { if (MessageBox.Show(this, "Delete every recorded session?", "Lucado Booster", MessageBoxButton.YesNo) == MessageBoxResult.Yes) { Store.State.Sessions.Clear(); Store.Save(); Render(); } })));

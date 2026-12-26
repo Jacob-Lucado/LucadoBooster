@@ -252,6 +252,7 @@ namespace LucadoBooster
             else { nums.Children.Add(Big($"{r.AvgGpu:0}%", "GPU average", "Good")); nums.Children.Add(Big($"{r.PeakCpu:0}%", "CPU peak", "Accent")); }
             var line = (r.FpsLine.Count > 1 ? r.FpsLine : r.GpuLine).Select(x => (double)x).ToList();
             var left = Stack(name, T($"{Hours((r.Ended - r.Started).TotalHours)} on {r.Started:MMMM d}", 21, "Muted"), nums, new Spark { Source = () => line, AutoMax = r.FpsLine.Count > 1, Height = 150, Stroke = B("Good") }, T($"{Hw.Cpu} · {Hw.Gpu}", 17, "Muted", null, new Thickness(0, 18, 0, 0)));
+            if (r.Songs.Count > 0) { var ost = T($"Played to {string.Join(" / ", r.Songs.OrderByDescending(x => x.Seconds).Take(2).Select(Soundtrack.Name))}", 17, "Muted", null, new Thickness(0, 6, 0, 0)); ost.TextWrapping = TextWrapping.NoWrap; ost.TextTrimming = TextTrimming.CharacterEllipsis; left.Children.Add(ost); }
             var main = new DockPanel(); if (g != null) { var art = Art.Of(g, 270, 405); art.Margin = new Thickness(40, 0, 0, 0); art.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(art, Dock.Right); main.Children.Add(art); }
             main.Children.Add(left);
             var foot = T("Lucado Booster   steamvaluechecker.com/booster", 18, "Muted"); DockPanel.SetDock(foot, Dock.Bottom);
@@ -306,6 +307,34 @@ namespace LucadoBooster
             if (r.Stutters.Count == 0) return T("No stutters.", 13, "Good", null, new Thickness(0, 8, 0, 0));
             var s = Stack(T($"{r.Stutters.Count} stutter{(r.Stutters.Count == 1 ? "" : "s")}. The worst:", 13, "Text", FontWeights.SemiBold, new Thickness(0, 8, 0, 2)));
             foreach (var n in r.Stutters.OrderByDescending(x => x.Ms).Take(4)) s.Children.Add(Sub($"{TimeSpan.FromSeconds(n.At):h\\:mm\\:ss} in, {n.Ms} ms: {Stutters.Text(n)}."));
+            return s;
+        }
+
+        /// <summary>The last seven days on one card, next to the seven before them.</summary>
+        private UIElement WeekCard()
+        {
+            var now = DateTime.Now; var week = Store.State.Sessions.Where(x => x.Ended > now.AddDays(-7)).ToList(); if (week.Count == 0) return null;
+            var before = Store.State.Sessions.Where(x => x.Ended <= now.AddDays(-7) && x.Ended > now.AddDays(-14)).ToList();
+            double Hrs(IEnumerable<SessionReport> l) => l.Sum(x => (x.Ended - x.Started).TotalHours);
+            var games = week.GroupBy(x => x.Game).OrderByDescending(Hrs).ToList(); var fast = week.Where(x => x.AvgFps > 0).ToList();
+            double hours = Hrs(week), was = Hrs(before); int bumps = week.Where(x => x.Watched).Sum(x => x.Stutters.Count);
+            var songs = week.SelectMany(x => x.Songs).GroupBy(x => (x.Title, x.Artist)).OrderByDescending(x => x.Sum(y => y.Seconds)).FirstOrDefault()?.First();
+            UIElement Cell(string big, string small) { var s = Stack(Ui.Big(big, 26), Sub(small)); s.Margin = new Thickness(0, 0, 30, 8); s.MaxWidth = 230; return s; }
+            string change = before.Count == 0 ? "played" : Math.Abs(hours - was) < 0.5 ? "played, same as the week before" : $"played, {Hours(Math.Abs(hours - was))} {(hours > was ? "more" : "less")} than the week before";
+            var row = Wrap(new[] { Cell(Hours(hours), change), Cell(games[0].Key, $"most played, {Hours(Hrs(games[0]))}"),
+                fast.Count > 0 ? Cell($"{fast.Max(x => x.AvgFps):0} FPS", $"best session, in {fast.OrderByDescending(x => x.AvgFps).First().Game}") : null,
+                week.Any(x => x.Watched) ? Cell(bumps.ToString(), bumps == 1 ? "stutter all week" : "stutters all week") : null,
+                songs != null ? Cell(songs.Title, songs.Artist.Length > 0 ? $"on the most while you played, by {songs.Artist}" : "on the most while you played") : null }.Where(x => x != null).ToArray());
+            return Card(Stack(H2("Your week"), row));
+        }
+
+        /// <summary>What was playing while the game ran.</summary>
+        private static UIElement SongList(SessionReport r)
+        {
+            if (r.Songs.Count == 0) return null;
+            var s = Stack(T($"Played to {r.Songs.Count} song{(r.Songs.Count == 1 ? "" : "s")}", 13, "Text", FontWeights.SemiBold, new Thickness(0, 8, 0, 2)));
+            foreach (var x in r.Songs.OrderByDescending(x => x.Seconds).Take(5)) s.Children.Add(Sub($"{Soundtrack.Name(x)}{(x.Fps > 0 ? $", {x.Fps:0} FPS" : "")}"));
+            if (Soundtrack.Smoothest(r.Songs) is { } best) s.Children.Add(T($"It ran best during {best.Title}.", 13, "Good"));
             return s;
         }
 

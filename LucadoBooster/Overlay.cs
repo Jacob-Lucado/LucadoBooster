@@ -74,6 +74,7 @@ namespace LucadoBooster
             if (s.Ram) Cell("ram", "RAM", "GB");
             if (s.Ping) Cell("ping", "Ping", "ms");
             if (s.Clock) Cell("clock", "Time", "");
+            if (s.Song) { Cell("song", "Song", ""); var v = _cells["song"].value; v.MaxWidth = 190; v.TextTrimming = TextTrimming.CharacterEllipsis; v.TextWrapping = TextWrapping.NoWrap; v.FontFamily = new FontFamily("Segoe UI"); }
             if (s.Fps && s.Graph) { if (_graph.Parent is Panel old) old.Children.Remove(_graph); panel.Children.Add(_graph); }
             _card.Child = panel;
             _card.LayoutTransform = new ScaleTransform(s.Scale, s.Scale);
@@ -100,6 +101,7 @@ namespace LucadoBooster
             Set("ram", $"{Live.RamUsedGb:0.0}", Load(Live.Ram), $"of {Live.RamTotalGb:0} GB");
             if (s.Ping) { LivePing.Want(); Set("ping", LivePing.Now > 0 ? $"{LivePing.Now:0}" : "-", LivePing.Now > 100 ? Bad : LivePing.Now > 60 ? Warn : White, LivePing.Loss > 0 ? $"ms {LivePing.Loss:0}% lost" : "ms"); }
             Set("clock", DateTime.Now.ToString("h:mm tt"));
+            if (s.Song) { var (t, by) = Soundtrack.Now(); Set("song", t.Length == 0 ? "Nothing playing" : by.Length > 0 ? $"{t}, {by}" : t, t.Length == 0 ? Dim : White); }
             UpdateLayout();
             var a = Area(); const double m = 14;
             Left = s.Corner.EndsWith("Right") ? a.Right - ActualWidth - m : a.Left + m;

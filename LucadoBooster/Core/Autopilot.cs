@@ -32,6 +32,7 @@ namespace LucadoBooster.Core
         private static TimeSpan _lastCpu;
         private static DateTime _lastSample;
         private static double _cpuSum, _peakRam, _peakSys, _peakRamPct, _gpuSum, _peakTemp;
+        private static DateTime _heard;
         private static readonly List<int> _line = new(), _gline = new(), _fline = new();
         private static int _samples, _gsamples;
         private static readonly object Gate = new();
@@ -137,7 +138,7 @@ namespace LucadoBooster.Core
         private static void Begin(Process p, Game g)
         {
             Current = g; CurrentProcess = p; CurrentSince = DateTime.Now;
-            _cpuSum = 0; _peakRam = 0; _samples = 0; _gsamples = 0; _peakSys = 0; _peakRamPct = 0; _gpuSum = 0; _line.Clear(); _gline.Clear(); _fline.Clear(); _peakTemp = 0;
+            _cpuSum = 0; _peakRam = 0; _samples = 0; _gsamples = 0; _peakSys = 0; _peakRamPct = 0; _gpuSum = 0; _line.Clear(); _gline.Clear(); _fline.Clear(); _peakTemp = 0; Soundtrack.Begin(); _heard = DateTime.UtcNow;
             if (Store.State.CountFrames) { Frames.Watch(p.Id); if (Frames.Listening) Stutters.Start(p.Id); }
             // in a test, every other session is played plain
             var before = Store.State.Trials.Contains(g.Folder) ? Trial.Runs(g) : null;
@@ -155,7 +156,8 @@ namespace LucadoBooster.Core
             {
                 // the black box: the whole PC's load, for the chart on the Sessions page
                 _line.Add((int)Live.Cpu); _gline.Add((int)Live.Gpu); _gpuSum += Live.Gpu; _gsamples++;
-                double fps = Frames.Now().fps; if (fps > 0 || _fline.Count > 0) _fline.Add((int)fps);
+                double fps = Frames.Now().fps; { var t = DateTime.UtcNow; Soundtrack.Tick(Math.Clamp((t - _heard).TotalSeconds, 0, 10), fps); _heard = t; }
+                if (fps > 0 || _fline.Count > 0) _fline.Add((int)fps);
                 if (Gpu.Has) _peakTemp = Math.Max(_peakTemp, Gpu.Temp);
                 double cleared = Plain ? 0 : Standby.Watch(); if (cleared > 100) Balancer.Say($"Memory was running low, cleared {cleared / 1024:0.0} GB of cached files");
                 _peakSys = Math.Max(_peakSys, Live.Cpu); _peakRamPct = Math.Max(_peakRamPct, Live.Ram);
@@ -193,6 +195,7 @@ namespace LucadoBooster.Core
             var fr = Frames.Session();
             report.AvgFps = Math.Round(fr.avg, 1); report.Low1 = Math.Round(fr.low1, 1); report.Low01 = Math.Round(fr.low01, 1); report.FpsLine = Squeeze(_fline); report.PeakGpuTemp = _peakTemp;
             report.Plain = Plain; report.Watched = fr.frames >= 200; report.Stutters = Stutters.Found.OrderByDescending(x => x.Ms).Take(80).OrderBy(x => x.At).ToList(); Stutters.Stop();
+            report.Songs = Soundtrack.End();
             Frames.Close();
             _booster?.Revert();
             if (report.Ended - report.Started > TimeSpan.FromSeconds(30)) Store.State.Sessions.Add(report);

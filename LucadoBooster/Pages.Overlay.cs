@@ -36,7 +36,7 @@ namespace LucadoBooster
 
             var parts = new WrapPanel();
             void Part(string name, bool on, Action<bool> set) { var cb = Switch(name, "", on, v => { set(v); Keep(); }); cb.Margin = new Thickness(0, 4, 26, 4); parts.Children.Add(cb); }
-            Part("Frame rate", h.Fps, v => h.Fps = v); Part("Frame graph", h.Graph, v => h.Graph = v); Part("CPU", h.Cpu, v => h.Cpu = v); Part("GPU", h.Gpu, v => h.Gpu = v); Part("Memory", h.Ram, v => h.Ram = v); Part("Ping", h.Ping, v => h.Ping = v); Part("Clock", h.Clock, v => h.Clock = v);
+            Part("Frame rate", h.Fps, v => h.Fps = v); Part("Frame graph", h.Graph, v => h.Graph = v); Part("CPU", h.Cpu, v => h.Cpu = v); Part("GPU", h.Gpu, v => h.Gpu = v); Part("Memory", h.Ram, v => h.Ram = v); Part("Ping", h.Ping, v => h.Ping = v); Part("Clock", h.Clock, v => h.Clock = v); Part("Song from Streamify", h.Song, v => h.Song = v);
             var hud = Stack(
                 Switch("Show the numbers", "Frame rate with the slowest 1%, load, temperature and ping.", h.On, v => { h.On = v; Keep(); }),
                 Switch("Only while a game is running", "They always show while this page is open, so you can set them up.", h.OnlyInGame, v => { h.OnlyInGame = v; Keep(); }),

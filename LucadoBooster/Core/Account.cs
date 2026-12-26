@@ -175,7 +175,7 @@ namespace LucadoBooster.Core
         public static async Task<string> Share(SessionReport r, Game g)
         {
             var src = r.FpsLine; int step = Math.Max(1, (int)Math.Ceiling(src.Count / 70.0)); var line = Enumerable.Range(0, src.Count / step).Select(i => (int)Math.Round(src.Skip(i * step).Take(step).Average())).ToList();
-            var o = await Call("share", new { title = r.Game, appid = AppId(g), minutes = Math.Max(1, (int)Math.Round((r.Ended - r.Started).TotalMinutes)), fps = (int)Math.Round(r.AvgFps), low = (int)Math.Round(r.Low1), stutters = r.Watched ? r.Stutters.Count : (int?)null, temp = (int)Math.Round(r.PeakGpuTemp), line, gpu = Store.State.ShareRig ? Regex.Replace(Hw.Gpu, @"\(R\)|\(TM\)", "") : "", cpu = Store.State.ShareRig ? Regex.Replace(Hw.Cpu, @"\s*\d+-Core Processor|\(R\)|\(TM\)| CPU @.*$", "") : "" }).ConfigureAwait(false);
+            var o = await Call("share", new { title = r.Game, appid = AppId(g), minutes = Math.Max(1, (int)Math.Round((r.Ended - r.Started).TotalMinutes)), fps = (int)Math.Round(r.AvgFps), low = (int)Math.Round(r.Low1), stutters = r.Watched ? r.Stutters.Count : (int?)null, temp = (int)Math.Round(r.PeakGpuTemp), songs = r.Songs.OrderByDescending(x => x.Seconds).Take(3).Select(x => new { t = x.Title, a = x.Artist, f = (int)x.Fps }).ToList(), line, gpu = Store.State.ShareRig ? Regex.Replace(Hw.Gpu, @"\(R\)|\(TM\)", "") : "", cpu = Store.State.ShareRig ? Regex.Replace(Hw.Cpu, @"\s*\d+-Core Processor|\(R\)|\(TM\)| CPU @.*$", "") : "" }).ConfigureAwait(false);
             return Site + Str(o, "url");
         }
 

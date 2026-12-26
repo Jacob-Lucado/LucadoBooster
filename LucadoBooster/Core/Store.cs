@@ -105,6 +105,7 @@ namespace LucadoBooster.Core
         public bool Ram { get; set; } = true;
         public bool Ping { get; set; }
         public bool Clock { get; set; }
+        public bool Song { get; set; }                       // what Streamify is playing
     }
 
     public sealed class CrosshairSettings
@@ -216,6 +217,7 @@ namespace LucadoBooster.Core
         /// <summary>Played without the boost, as the other half of "does it help?".</summary>
         public bool Plain { get; set; }
         public List<StutterNote> Stutters { get; set; } = new();
+        public List<SongNote> Songs { get; set; } = new();
         /// <summary>Whether stutters were looked for, so "none" can be told from "not measured".</summary>
         public bool Watched { get; set; }
     }
