@@ -13,13 +13,16 @@ on:
       tag:
         description: "Release tag, like v1.0.0"
         required: true
+      machine:
+        description: "Which Mac to build on. Try macos-15-intel when the usual ones are all busy"
+        default: macos-latest
 
 permissions:
   contents: write
 
 jobs:
   mac:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.machine || 'macos-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
