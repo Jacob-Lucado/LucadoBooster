@@ -12,6 +12,7 @@ using System.Threading.Tasks;
 namespace LucadoBooster.Core
 {
     public sealed record Friend(string Name, string Slug, string Game, string Song);
+    public sealed record Pick(int AppId, string Title, bool Done, int Minutes, int Pct);
     public sealed record Squad(int Id, string Title, DateTime Starts, int Size, List<string> People, string Voice, bool CanOpen);
 
     /// <summary>
@@ -33,6 +34,7 @@ namespace LucadoBooster.Core
         {
             _demo = true; Name = "Test Player"; Page = "/junkies/u/test"; ChatReady = ChatOn = true; Channel = "testplayer"; Card = Site + "/gamecard?k=demo";
             Squads = new() { new(1, "Baldur's Gate 3: a very long subtitle", DateTime.Now.AddMinutes(25), 4, new() { "Test Player", "Sam", "Someone with a long name" }, "", true), new(2, "Deep Rock Galactic", DateTime.Now.AddMinutes(-5), 4, new() { "Sam", "Test Player" }, "https://discord.gg/x", true) };
+            PickYear = 2027; Picks = new() { new(1086940, "Baldur's Gate 3: a very long subtitle", false, 2460, 41), new(367520, "Hollow Knight", true, 1900, 78), new(1145360, "Hades", false, 0, 0) };
             Friends = new() { new("Sam", "sam", "Elden Ring", ""), new("Alex", "alex", "", "Resonance by HOME") }; Changed?.Invoke();
         }
         public static string Name { get; private set; } = "";
@@ -43,6 +45,10 @@ namespace LucadoBooster.Core
         public static string Said { get; private set; } = "";
         public static List<Friend> Friends { get; private set; } = new();
         public static List<Squad> Squads { get; private set; } = new();
+        /// <summary>The games they mean to finish this year, from Game Junkies.</summary>
+        public static List<Pick> Picks { get; private set; } = new();
+        public static int PickYear { get; private set; }
+        public static event Action PicksChanged;
         /// <summary>The address of the game card for OBS. Anyone who has it can see the game and the PC's parts, nothing else.</summary>
         public static string Card { get; private set; } = "";
         public static bool ChatOn { get; private set; }
@@ -66,7 +72,7 @@ namespace LucadoBooster.Core
             return o;
         }
         private static string Str(JsonElement o, string k) => o.ValueKind == JsonValueKind.Object && o.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : "";
-        private static void Forget() { Store.State.SiteKey = ""; bool had = Store.State.Pass; Store.State.Pass = false; Store.Save(); if (had) PassChanged?.Invoke(); Name = Page = _told = Card = Channel = ""; _rigTold = null; Friends = new(); Squads = new(); ChatOn = _watched = false; }
+        private static void Forget() { Store.State.SiteKey = ""; bool had = Store.State.Pass; Store.State.Pass = false; Store.Save(); if (had) PassChanged?.Invoke(); Name = Page = _told = Card = Channel = ""; _rigTold = null; Friends = new(); Squads = new(); Picks = new(); ChatOn = _watched = false; }
 
         // ---------- signing in: a code here, a yes in the browser ----------
         public static async Task SignIn()
@@ -105,10 +111,25 @@ namespace LucadoBooster.Core
                     Friends = l.EnumerateArray().Select(x => new Friend(Str(x, "name"), Str(x, "slug"), Str(x, "game"), Str(x, "song"))).Where(x => x.Name.Length > 0 && Regex.IsMatch(x.Slug, "^[\\w-]{1,40}$")).ToList();
                 if (o.TryGetProperty("squads", out var q) && q.ValueKind == JsonValueKind.Array) Squads = q.EnumerateArray().Select(ReadSquad).Where(x => x != null).ToList();
                 if (o.TryGetProperty("chat", out var c) && c.ValueKind == JsonValueKind.Object) { ChatOn = Yes(c, "on"); ChatReady = Yes(c, "ready"); Channel = Str(c, "channel"); }
-                Changed?.Invoke();
+                TakePicks(await Call("list")); Changed?.Invoke();
             }
             catch { } // next time
         }
+        private static void TakePicks(JsonElement o)
+        {
+            if (!o.TryGetProperty("games", out var l) || l.ValueKind != JsonValueKind.Array) return;
+            static int Int(JsonElement x, string k) => x.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out double d) ? (int)Math.Clamp(d, 0, int.MaxValue) : -1;
+            int year = PickYear; var had = Picks; PickYear = Math.Max(0, Int(o, "year"));
+            Picks = l.EnumerateArray().Select(x => new Pick(Int(x, "appid"), Str(x, "title"), Int(x, "done") > 0, Int(x, "minutes"), Int(x, "pct"))).Where(x => x.AppId > 0 && x.Title.Length > 0).ToList();
+            if (year != PickYear || !had.SequenceEqual(Picks)) PicksChanged?.Invoke();
+        }
+        /// <summary>Ticks a game off the year's list, or puts it back. Gives back what went wrong, or null.</summary>
+        public static async Task<string> Tick(Pick p, bool done)
+        {
+            try { TakePicks(await Call("list", new { appid = p.AppId, done })); Changed?.Invoke(); return null; }
+            catch (Exception e) { return e is HttpRequestException { InnerException: null } ? e.Message : "Couldn't reach steamvaluechecker.com. Try again in a minute."; }
+        }
+        public static int SteamId(Game g) => AppId(g);
         private static bool Yes(JsonElement o, string k) => o.ValueKind == JsonValueKind.Object && o.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.True;
         private static Squad ReadSquad(JsonElement x)
         {

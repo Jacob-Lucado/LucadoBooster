@@ -127,7 +127,7 @@ namespace LucadoBooster
                 Sub("Starts when autopilot boosts a game, stops when you close it. It only records boosted games, and the recordings stay on this PC."));
             if (Autopilot.Current != null) { var sp = new Spark { Source = () => Live.CpuHist, Height = 60 }; _live.Add(sp.InvalidateVisual); top.Children.Add(sp); }
             Add(Card(top));
-            if (WeekCard() is { } week) Add(week); Add(Suspects());
+            if (WeekCard() is { } week) Add(week); if (YearCard() is { } yr) Add(yr); Add(Suspects());
             if (all.Count == 0) { Add(Card(Sub("No sessions yet. Play a game from your library with autopilot on and it shows up here afterwards."))); return; }
 
             Add(T($"By game · {all.Select(x => x.Game).Distinct().Count()}", 12, "Muted", FontWeights.Bold, new Thickness(0, 4, 0, 8)));

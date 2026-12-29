@@ -15,6 +15,8 @@ Your PC is the kart, Nib the hamster is the driver, and this is the pit garage. 
 - **Tames background apps.** Eases browsers, cloud sync and updaters while you play and keeps the window you're using snappy. OBS, Discord and Streamify are left alone.
 - **50 Windows tweaks** in five one-click setups, from Warm-up lap to Full send (Game Mode, mouse acceleration, power throttling, Game Bar captures and more). Each says what it does and undoes cleanly.
 - **Per-game profiles:** priority, cores, fullscreen optimizations, notifications, GPU and more, set separately for each game.
+- **Your year:** hours, most played game, biggest day and longest streak, with a picture to share.
+- **Your list for the year:** the games you want to finish, from Game Junkies, with a play button on the Pit board.
 - **Session reports:** a CPU, GPU and RAM timeline for every session, with the peaks, what was running, and the frame rate (average, 1% low and 0.1% low).
 - **Stutter detective:** writes down every hitch with what got busy at that moment, and shows who gets in the way most.
 - **Does it help?** Plays a game with and without the boost in turns and compares your real frame rates.

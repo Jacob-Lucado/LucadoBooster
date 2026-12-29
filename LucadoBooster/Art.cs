@@ -28,9 +28,21 @@ namespace LucadoBooster
                 if (x.cover) { b.Child = null; b.Background = new ImageBrush(x.img) { Stretch = Stretch.UniformToFill }; }
                 else b.Child = new Image { Source = x.img, Width = Math.Min(48, w * 0.6), Height = Math.Min(48, w * 0.6) };
             }
+            if (g.Folder.Length == 0) return b;
             if (Kept.TryGetValue(g.Folder, out var have)) { Show(have); return b; }
             Task.Run(() => Load(g)).ContinueWith(t => { if (t.IsCompletedSuccessfully) { Kept[g.Folder] = t.Result; b.Dispatcher.BeginInvoke(() => Show(t.Result)); } });
             return b;
+        }
+
+        /// <summary>Loads covers ahead of time, for pictures that are drawn in one go.</summary>
+        public static Task Warm(System.Collections.Generic.IEnumerable<Game> games) => Task.WhenAll(System.Linq.Enumerable.Select(games, g => Task.Run(() => { if (g.Folder.Length > 0 && !Kept.ContainsKey(g.Folder)) Kept[g.Folder] = Load(g); })));
+
+        /// <summary>A cover from the site, for a game that isn't on this PC.</summary>
+        public static Border Web(string title, int appId, double w, double h)
+        {
+            var b = Of(new Game { Name = title }, w, h); var img = new BitmapImage(); img.BeginInit(); img.UriSource = new Uri($"https://steamvaluechecker.com/art/portrait/{appId}.jpg"); img.DecodePixelWidth = 240; img.EndInit();
+            void Show() { b.Child = null; b.Background = new ImageBrush(img) { Stretch = Stretch.UniformToFill }; }
+            if (img.IsDownloading) img.DownloadCompleted += (_, _) => Show(); else Show(); return b;
         }
 
         private static (ImageSource, bool) Load(Game g)

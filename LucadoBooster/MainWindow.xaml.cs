@@ -55,6 +55,7 @@ namespace LucadoBooster
             HelpBtn.Click += (_, _) => Go("help"); LooksBtn.Click += (_, _) => Go("looks"); Looks.Changed += () => Dispatcher.BeginInvoke(() => { DressBar(); PaintNav(); Render(); }); SourceInitialized += (_, _) => DressBar(); AccountBtn.Click += (_, _) => Go("account"); SettingsBtn.Click += (_, _) => Go("settings");
             _noteTimer.Tick += (_, _) => { _noteTimer.Stop(); Note.Visibility = Visibility.Collapsed; };
             Autopilot.Changed += () => Dispatcher.BeginInvoke(() => { Looks.GameChanged(); if (_page is "home" or "pilot" or "sessions") Render(); });
+            Account.PicksChanged += () => Dispatcher.BeginInvoke(() => { if (_page == "home") Render(); });
             Freebies.Changed += () => Dispatcher.BeginInvoke(() => { if (_page == "home") Render(); });
             Balancer.Event += e => Dispatcher.BeginInvoke(() => { if (_page == "home") Toast(e); });
             _tick.Tick += (_, _) => { foreach (var a in _live.ToList()) try { a(); } catch { } };
@@ -285,6 +286,7 @@ namespace LucadoBooster
                 Store.State.Sessions.Add(new SessionReport { Game = "Test game", Folder = Environment.SystemDirectory, Started = DateTime.Now.AddHours(-30 + i * 5), Ended = DateTime.Now.AddHours(-29 + i * 5), AvgCpu = 40, AvgGpu = 88, PeakCpu = 91, PeakRamPct = 70, Plain = i % 2 == 1, Watched = true, AvgFps = i % 2 == 1 ? 118 + i : 131 + i, Low1 = i % 2 == 1 ? 70 + i : 88 + i, Low01 = 52, FpsLine = Enumerable.Range(0, 90).Select(x => 120 + (int)(12 * Math.Sin(x / 5.0))).ToList(), Timeline = Enumerable.Range(0, 90).Select(x => 40 + x % 9).ToList(), GpuLine = Enumerable.Range(0, 90).Select(x => 85 + x % 7).ToList(),
                     Songs = new List<SongNote> { new() { Title = "Night Drive", Artist = "Test Band", Seconds = 240, Fps = 131 }, new() { Title = "Second Wind", Artist = "Someone Else", Seconds = 200, Fps = 126 }, new() { Title = "A song with quite a long name, live at the big hall", Artist = "The Long Name Orchestra", Seconds = 90, Fps = 122 } },
                     Applied = new List<string> { "High priority" }, Stutters = new List<StutterNote> { new() { At = 340, Ms = 180, Who = "chrome", Why = "cpu" }, new() { At = 900, Ms = 95, Who = "MsMpEng", Why = "disk" }, new() { At = 1500, Ms = 70, Why = "game" } } });
+            for (int i = 0; i < 40; i++) Store.State.Played[PlayTime.Key(DateTime.Today.AddDays(-i * 2 - i / 7))] = new() { ["Test game"] = 60 + i % 5 * 40, [i % 3 == 0 ? "A game with a really quite long name" : "Something else"] = 45 };
             Autopilot.Library.Add(new Game { Name = "Test game", Folder = Environment.SystemDirectory, Exe = System.IO.Path.Combine(Environment.SystemDirectory, "notepad.exe"), Source = "Added by you" }); _gameOpen = Environment.SystemDirectory;
         }
 
@@ -293,7 +295,7 @@ namespace LucadoBooster
         {
             Looks.Showing = true; TestGame(); System.IO.Directory.CreateDirectory(dir);
             System.IO.File.AppendAllText(System.IO.Path.Combine(dir, "log.txt"), $"headline letters: {(new Typeface(BigFont, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal).TryGetGlyphTypeface(out var gt) ? string.Join(",", gt.FamilyNames.Values) : "none")}\n");
-            return SizeTour.Run(this, dir, Pages.Select(p => (p.id, (Func<Task>)(() => { Go(p.id); return Task.CompletedTask; }))).Append(("signedin", () => { Account.Demo(); Go("account"); return Task.CompletedTask; }))
+            return SizeTour.Run(this, dir, Pages.Select(p => (p.id, (Func<Task>)(() => { Go(p.id); return Task.CompletedTask; }))).Append(("signedin", () => { Account.Demo(); Go("account"); return Task.CompletedTask; })).Append(("signedin-home", () => { Go("home"); if (LookBack() is int y and > 0 && ReadYear(y) is { } r) WritePng(YearPicture(r), System.IO.Path.Combine(dir, "year.png")); return Task.CompletedTask; }))
                 .Concat(Looks.Built.Skip(1).Select(l => ("look-" + l.Id, (Func<Task>)(async () => { Looks.Use(l.Id); await Task.Delay(300); Go("home"); }))))
                 .Append(("in-snow", async () => { Looks.Use("snow"); await Task.Delay(300); Go("tweaks"); })).Append(("in-clean", async () => { Looks.Use("clean"); await Task.Delay(300); Go("overlay"); }))
                 .Where(p => Environment.GetCommandLineArgs() is var a && (Array.IndexOf(a, "--only") is var o && (o < 0 || o + 1 >= a.Length || p.Item1.StartsWith(a[o + 1], StringComparison.Ordinal)))), new[] { (700, 440), (860, 560), (1320, 860), (2560, 1400) }, done);

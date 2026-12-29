@@ -59,6 +59,7 @@ namespace LucadoBooster
             Add(Pair(gearCard, Card(dash)));
 
             if (JumpBack() is UIElement jump) Add(jump);
+            if (YearList() is UIElement picks) Add(picks);
             if (FreeNow() is UIElement free) Add(free);
 
             // ----- the job list, next to the lap board -----

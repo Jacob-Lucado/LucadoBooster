@@ -328,6 +328,79 @@ namespace LucadoBooster
             return Card(Stack(H2("Your week"), row));
         }
 
+        // =============== the year ===============
+        /// <summary>From the middle of December until the end of January there's a look back at the year that's ending or just ended.</summary>
+        private static int LookBack() { var d = DateTime.Today; return d.Month == 12 && d.Day >= 15 ? d.Year : d.Month == 1 ? d.Year - 1 : 0; }
+        private sealed record YearOf(int Year, double Hours, int Days, List<(string game, double hours)> Games, DateTime Big, double BigHours, int Streak, double[] Months);
+        private static YearOf ReadYear(int year)
+        {
+            var days = new SortedDictionary<DateTime, double>(); var games = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase); var months = new double[12];
+            lock (Store.State.Played) foreach (var (key, list) in Store.State.Played)
+            {
+                if (!DateTime.TryParseExact(key, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d) || d.Year != year) continue;
+                foreach (var (g, m) in list) games[g] = games.GetValueOrDefault(g) + m / 60;
+                double h = list.Values.Sum() / 60; if (h <= 0) continue; days[d] = h; months[d.Month - 1] += h;
+            }
+            if (days.Count == 0 || days.Values.Sum() < 1) return null;
+            int run = 0, best = 0; DateTime last = default; foreach (var d in days.Keys) { run = d == last.AddDays(1) ? run + 1 : 1; best = Math.Max(best, run); last = d; }
+            var big = days.MaxBy(x => x.Value); return new YearOf(year, days.Values.Sum(), days.Count, games.Select(x => (x.Key, x.Value)).OrderByDescending(x => x.Value).ToList(), big.Key, big.Value, best, months);
+        }
+        private static Game Find(string name) => Autopilot.Library.FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        private UIElement YearCard()
+        {
+            int y = LookBack(); if (y == 0 || ReadYear(y) is not { } r) return null;
+            UIElement Cell(string big, string small) { var s = Stack(Ui.Big(big, 26), Sub(small)); s.Margin = new Thickness(0, 0, 30, 8); s.MaxWidth = 230; return s; }
+            var row = Wrap(Cell(Hours(r.Hours), $"played on this PC, over {r.Days} day{(r.Days == 1 ? "" : "s")}"), Cell(r.Games[0].game, $"most played, {Hours(r.Games[0].hours)}"), Cell($"{r.Big:MMMM d}", $"biggest day, {Hours(r.BigHours)}"), r.Streak > 1 ? Cell($"{r.Streak} days", "longest streak") : null);
+            return Card(Stack(H2($"Your {y} on this PC"), row, Sub("Counted since you installed Lucado Booster. It stays here until the end of January."), Row(Btn("Save the picture", async () =>
+            {
+                var d = new Microsoft.Win32.SaveFileDialog { FileName = $"My {y} in games.png", Filter = "Picture|*.png", InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures) };
+                if (d.ShowDialog(this) != true) return;
+                try { await Art.Warm(r.Games.Take(5).Select(x => Find(x.game)).Where(x => x != null)); WritePng(YearPicture(r), d.FileName); Toast("Saved."); } catch (Exception e) { Toast(e.Message); }
+            }, true), Btn("Your whole year on Game Junkies", () => Account.Open("https://steamvaluechecker.com/junkies/year")))));
+        }
+        /// <summary>The year as a picture: the numbers, the covers and a bar for every month.</summary>
+        private static System.Windows.Media.Imaging.BitmapSource YearPicture(YearOf r)
+        {
+            UIElement Big(string v, string k, string c) => new StackPanel { Margin = new Thickness(0, 0, 48, 0), Children = { T(v, 50, c, FontWeights.Bold), T(k, 19, "Muted") } };
+            var nums = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 24), Children = { Big(Hours(r.Hours), "played", "Good"), Big(r.Games.Count.ToString(), r.Games.Count == 1 ? "game" : "games", "Accent"), Big(r.Days.ToString(), r.Days == 1 ? "day" : "days", "Text"), Big($"{r.Big:MMM d}", $"biggest day, {Hours(r.BigHours)}", "Text") } };
+            var covers = new StackPanel { Orientation = Orientation.Horizontal };
+            foreach (var (name, hours) in r.Games.Take(5))
+            {
+                var g = Find(name) ?? new Game { Name = name };
+                var t = T(name, 17, "Text", FontWeights.SemiBold, new Thickness(0, 8, 0, 0)); t.TextWrapping = TextWrapping.NoWrap; t.TextTrimming = TextTrimming.CharacterEllipsis;
+                covers.Children.Add(new StackPanel { Width = 150, Margin = new Thickness(0, 0, 18, 0), Children = { Art.Of(g, 150, 225), t, T(Hours(hours), 16, "Muted") } });
+            }
+            var bars = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom }; double top = Math.Max(0.1, r.Months.Max());
+            for (int i = 0; i < 12; i++) bars.Children.Add(new StackPanel { VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(3, 0, 3, 0), Children = { new Border { Width = 13, Height = 4 + 226 * r.Months[i] / top, CornerRadius = new CornerRadius(4, 4, 0, 0), Background = B(r.Months[i] > 0 ? "Accent" : "Panel2") }, new TextBlock { Text = "JFMAMJJASOND"[i].ToString(), FontSize = 14, Foreground = B("Muted"), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 4, 0, 0) } } });
+            var low = new DockPanel(); DockPanel.SetDock(bars, Dock.Right); low.Children.Add(bars); low.Children.Add(covers);
+            var foot = T("Lucado Booster   steamvaluechecker.com/booster", 18, "Muted"); DockPanel.SetDock(foot, Dock.Bottom);
+            var all = new DockPanel { Margin = new Thickness(54, 40, 54, 34) }; all.Children.Add(foot); all.Children.Add(Stack(T($"My {r.Year} in games", 46, "Text", FontWeights.Bold), nums, low));
+            var logo = new Image { Source = new System.Windows.Media.Imaging.BitmapImage(new Uri("pack://application:,,,/Assets/creator.png")), Width = 620, Opacity = 0.06, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            var root = new Grid { Width = 1200, Height = 675, Background = B("Bg"), Children = { logo, all } };
+            root.Measure(new Size(1200, 675)); root.Arrange(new Rect(0, 0, 1200, 675)); root.UpdateLayout();
+            var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap(1200, 675, 96, 96, PixelFormats.Pbgra32); bmp.Render(root); bmp.Freeze(); return bmp;
+        }
+
+        /// <summary>The year's list from Game Junkies, with a play button on whatever is installed here.</summary>
+        private UIElement YearList()
+        {
+            if (!Account.SignedIn || Account.PickYear == 0) return null; var picks = Account.Picks;
+            if (picks.Count == 0) return Card(Stack(H2($"Your {Account.PickYear} list"), Sub("Pick up to twelve games you're finally going to finish. They show up here with a play button, and get ticked off as you beat them."), Row(Btn("Pick your games", () => Account.Open("https://steamvaluechecker.com/junkies/list"), true))));
+            var row = new WrapPanel(); int done = picks.Count(p => p.Done);
+            foreach (var p in picks.OrderBy(p => p.Done))
+            {
+                var here = Autopilot.Library.FirstOrDefault(g => Account.SteamId(g) == p.AppId); bool play = here != null && CanPlay(here) && !p.Done;
+                var name = T(p.Title, 12.5, "Text", FontWeights.SemiBold, new Thickness(0, 6, 0, 0)); name.TextWrapping = TextWrapping.NoWrap; name.TextTrimming = TextTrimming.CharacterEllipsis;
+                string say = p.Done ? "Finished" : play ? "Press to play" : here == null ? "Not installed" : "";
+                var b = new Button { Width = 124, Padding = new Thickness(8), Background = Brushes.Transparent, HorizontalContentAlignment = HorizontalAlignment.Left, ToolTip = play ? $"Play {p.Title}" : $"{p.Title} on Game Junkies", Content = Stack(here != null ? Art.Of(here, 104, 156) : Art.Web(p.Title, p.AppId, 104, 156), name, T(say, 11.5, p.Done ? "Good" : "Muted")), Opacity = p.Done ? 0.6 : 1 };
+                System.Windows.Automation.AutomationProperties.SetName(b, play ? $"Play {p.Title}" : p.Title);
+                b.Click += (_, _) => { if (play) PlayGame(here); else Account.Open($"https://steamvaluechecker.com/junkies/game/{p.AppId}"); };
+                var tick = Btn(p.Done ? "Not yet" : "Finished it", async () => { string bad = await Account.Tick(p, !p.Done); Toast(bad ?? (p.Done ? "Back on the list." : $"{p.Title} is done. Nice one.")); if (bad != null) Render(); }, false, true); tick.Margin = new Thickness(8, 0, 0, 0); tick.HorizontalAlignment = HorizontalAlignment.Left;
+                var cell = Stack(b, tick); cell.Margin = new Thickness(0, 0, 10, 12); row.Children.Add(cell);
+            }
+            return Card(Stack(H2($"Your {Account.PickYear} list"), Sub($"{done} of {picks.Count} finished."), row, Row(Btn("Change the list", () => Account.Open("https://steamvaluechecker.com/junkies/list"), false, true))));
+        }
+
         /// <summary>What was playing while the game ran.</summary>
         private static UIElement SongList(SessionReport r)
         {
